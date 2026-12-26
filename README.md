@@ -108,7 +108,7 @@ Most Heman-specific code lives in `app/src/main/kotlin/com/shizq/bika/ui/`:
 | `UnifiedRouting.kt` | Unified-shell preferences (routing choices, result limit, search history) |
 | `NativeSettingsScreen.kt` | Native settings hub and routing centre |
 
-Heman-specific modifications to upstream Bika are intentionally small: `MainActivity.kt`, `BikaApp.kt`, manifest/resources, plus the files above. See `git log` / `git diff v1.11.28..HEAD` for the exact delta.
+Heman-specific modifications to upstream Bika are intentionally small: `MainActivity.kt`, `BikaApp.kt`, manifest/resources, plus the files above. This initial public snapshot is based on upstream tag `v1.11.28`; compare it against that tag in a fresh upstream checkout to see the exact delta. Subsequent Heman changes are in `git log`.
 
 ## Third-party assets and licensing
 
