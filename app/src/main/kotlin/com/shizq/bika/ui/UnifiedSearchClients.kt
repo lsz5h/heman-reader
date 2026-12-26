@@ -1,0 +1,523 @@
+package com.shizq.bika.ui
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.IOException
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.util.Base64
+import java.util.concurrent.TimeUnit
+import javax.crypto.Cipher
+import javax.crypto.spec.SecretKeySpec
+
+internal data class JmSearchPage(
+    val items: List<UnifiedSearchItem>,
+    val total: Int,
+)
+
+internal data class PixivSearchPage(
+    val items: List<UnifiedSearchItem>,
+    val total: Int,
+)
+
+data class JmAlbumDetail(
+    val id: String,
+    val title: String,
+    val authors: List<String>,
+    val tags: List<String>,
+    val description: String,
+    val totalPhotos: Int,
+)
+
+data class JmPage(val page: Int, val url: String)
+
+data class JmReadData(
+    val id: String,
+    val scrambleId: String,
+    val title: String,
+    val totalPage: Int,
+    val pages: List<JmPage>,
+)
+
+data class PixivDetail(
+    val id: String,
+    val title: String,
+    val author: String,
+    val description: String,
+    val coverUrl: String?,
+    val tags: List<String>,
+    val mediaKind: String?,
+    val pageCount: Int,
+    val pageUrls: List<String>,
+)
+
+private val searchJson = Json {
+    ignoreUnknownKeys = true
+    isLenient = true
+}
+
+private fun JsonElement?.asText(): String? = this?.jsonPrimitive?.contentOrNull
+
+private fun md5Hex(value: String): String {
+    val digest = MessageDigest.getInstance("MD5").digest(value.toByteArray(StandardCharsets.UTF_8))
+    return digest.joinToString("") { byte -> (byte.toInt() and 0xff).toString(16).padStart(2, '0') }
+}
+
+private fun aesEcbDecrypt(data: ByteArray, key: ByteArray): ByteArray {
+    val cipher = Cipher.getInstance("AES/ECB/PKCS5Padding")
+    cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"))
+    return cipher.doFinal(data)
+}
+
+private fun searchHttpClient(): OkHttpClient = OkHttpClient.Builder()
+    .connectTimeout(6, TimeUnit.SECONDS)
+    .readTimeout(10, TimeUnit.SECONDS)
+    .writeTimeout(10, TimeUnit.SECONDS)
+    .callTimeout(14, TimeUnit.SECONDS)
+    .build()
+
+/**
+ * Native JMComic3 search client, derived from the bundled source's own API
+ * calls. It performs the same request signing, host discovery and AES-ECB
+ * response decoding as the web app, without a WebView.
+ */
+internal class JmSearchClient(
+    private val http: OkHttpClient = searchHttpClient(),
+) {
+    @Volatile
+    private var hostCache: List<String>? = null
+
+    suspend fun search(query: String): JmSearchPage = withContext(Dispatchers.IO) {
+        val hosts = try {
+            cachedOrDiscoverHosts()
+        } catch (_: Exception) {
+            FALLBACK_HOSTS
+        }
+        var lastError: Exception? = null
+        for (host in orderedHosts(hosts)) {
+            try {
+                return@withContext searchOnHost(host, query)
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        throw lastError ?: IOException("JM 搜索服务暂时不可用")
+    }
+
+    suspend fun availableHosts(): List<String> = withContext(Dispatchers.IO) {
+        try {
+            cachedOrDiscoverHosts().distinct()
+        } catch (_: Exception) {
+            FALLBACK_HOSTS
+        }
+    }
+
+    private fun orderedHosts(hosts: List<String>): List<String> {
+        val preferred = UnifiedRouting.selectedJmHost
+        val distinct = hosts.distinct()
+        return if (preferred != null) listOf(preferred) + distinct.filterNot { it == preferred } else distinct
+    }
+
+    suspend fun album(id: String): JmAlbumDetail = withContext(Dispatchers.IO) {
+        val data = requestWithFallback("album", mapOf("id" to id))
+        val title = data["name"].asText()?.takeIf { it.isNotBlank() } ?: "未命名作品"
+        JmAlbumDetail(
+            id = data["id"].asText() ?: id,
+            title = title,
+            authors = (data["author"] as? JsonArray)
+                ?.mapNotNull { it.asText()?.trim()?.takeIf(String::isNotEmpty) }
+                ?.takeIf { it.isNotEmpty() }
+                ?: listOfNotNull(data["author"].asText()?.takeIf { it.isNotBlank() }),
+            tags = (data["tags"] as? JsonArray)
+                ?.mapNotNull { it.asText()?.trim()?.takeIf(String::isNotEmpty) }
+                .orEmpty(),
+            description = data["description"].asText()?.trim().orEmpty(),
+            totalPhotos = data["total_photos"].asText()?.toIntOrNull() ?: 0,
+        )
+    }
+
+    suspend fun pages(id: String): JmReadData = withContext(Dispatchers.IO) {
+        val data = requestWithFallback("comic_read", mapOf("id" to id))
+        val pageList = (data["images"] as? JsonArray).orEmpty().mapNotNull { element ->
+            val obj = element as? JsonObject ?: return@mapNotNull null
+            val url = obj["image"].asText()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val page = obj["page"].asText()?.toIntOrNull() ?: return@mapNotNull null
+            JmPage(page = page, url = url)
+        }.sortedBy { it.page }
+        JmReadData(
+            id = data["id"].asText() ?: id,
+            scrambleId = data["scramble_id"].asText() ?: "0",
+            title = data["name"].asText()?.takeIf { it.isNotBlank() } ?: "漫画",
+            totalPage = data["total_page"].asText()?.toIntOrNull() ?: pageList.size,
+            pages = pageList,
+        )
+    }
+
+    private fun requestWithFallback(endpoint: String, params: Map<String, String>): JsonObject {
+        val hosts = try {
+            cachedOrDiscoverHosts()
+        } catch (_: Exception) {
+            FALLBACK_HOSTS
+        }
+        var lastError: Exception? = null
+        for (host in orderedHosts(hosts)) {
+            try {
+                return requestOnHost(host, endpoint, params)
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        throw lastError ?: IOException("JM 服务暂时不可用")
+    }
+
+    private fun requestOnHost(host: String, endpoint: String, params: Map<String, String>): JsonObject {
+        val time = System.currentTimeMillis() / 1000
+        val tokenParam = "$time,$JM_VERSION"
+        val token = md5Hex(time.toString() + JM_TOKEN)
+        val query = params.entries.joinToString("&") { (k, v) ->
+            "${URLEncoder.encode(k, "UTF-8")}=${URLEncoder.encode(v, "UTF-8")}"
+        }
+        val request = Request.Builder()
+            .url("https://$host/$endpoint?$query")
+            .header("Tokenparam", tokenParam)
+            .header("Token", token)
+            .header("User-Agent", MOBILE_UA)
+            .get()
+            .build()
+        val raw = http.newCall(request).execute().use { response ->
+            val body = response.body.string()
+            if (!response.isSuccessful) throw IOException("JM HTTP ${response.code}")
+            body
+        }
+        val root = searchJson.parseToJsonElement(raw).jsonObject
+        val code = root["code"].asText()?.toIntOrNull()
+        if (code != null && code != 200) throw IllegalStateException("JM 返回 code=$code")
+        val encrypted = root["data"].asText() ?: throw IOException("JM 返回缺少 data")
+        return searchJson.parseToJsonElement(decryptSearchResponse(encrypted, time)).jsonObject
+    }
+
+    private fun cachedOrDiscoverHosts(): List<String> {
+        hostCache?.let { if (it.isNotEmpty()) return it }
+        var lastError: Exception? = null
+        for (url in HOST_LIST_URLS) {
+            try {
+                val request = Request.Builder().url(url).get().build()
+                val encrypted = http.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) throw IOException("host list HTTP ${response.code}")
+                    response.body.string().trim()
+                }
+                if (encrypted.isEmpty()) continue
+                val plain = decryptHostList(encrypted)
+                val root = searchJson.parseToJsonElement(plain).jsonObject
+                val servers = (root["Server"] as? JsonArray)
+                    ?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim()?.trimEnd('/') }
+                    ?.filter { it.isNotEmpty() }
+                    .orEmpty()
+                if (servers.isNotEmpty()) {
+                    hostCache = servers
+                    return servers
+                }
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        return FALLBACK_HOSTS.also { hostCache = it }.also {
+            if (lastError == null) lastError = IOException("empty host list")
+        }
+    }
+
+    private fun decryptHostList(encrypted: String): String {
+        // Web app: CryptoJS.AES.decrypt(text, Utf8.parse(md5("diosfjckwpqpdfjkvnqQjsik")), ECB)
+        val key = md5Hex("diosfjckwpqpdfjkvnqQjsik").toByteArray(StandardCharsets.UTF_8)
+        val plain = aesEcbDecrypt(Base64.getDecoder().decode(encrypted), key)
+        return String(plain, StandardCharsets.UTF_8)
+    }
+
+    private fun searchOnHost(host: String, query: String): JmSearchPage {
+        val time = System.currentTimeMillis() / 1000
+        val tokenParam = "$time,$JM_VERSION"
+        val token = md5Hex(time.toString() + JM_TOKEN)
+        val encoded = URLEncoder.encode(query, StandardCharsets.UTF_8.toString())
+        val url = "https://$host/search?search_query=$encoded&o=mr&page=1"
+        val request = Request.Builder()
+            .url(url)
+            .header("Tokenparam", tokenParam)
+            .header("Token", token)
+            .header("User-Agent", MOBILE_UA)
+            .get()
+            .build()
+        val raw = http.newCall(request).execute().use { response ->
+            val body = response.body.string()
+            if (!response.isSuccessful) throw IOException("JM HTTP ${response.code}")
+            body
+        }
+        val root = searchJson.parseToJsonElement(raw).jsonObject
+        val code = root["code"].asText()?.toIntOrNull()
+        if (code != null && code != 200) {
+            throw IllegalStateException("JM 返回 code=$code")
+        }
+        val encrypted = root["data"].asText() ?: throw IOException("JM 返回缺少 data")
+        val plain = decryptSearchResponse(encrypted, time)
+        val data = searchJson.parseToJsonElement(plain).jsonObject
+        val content = (data["content"] as? JsonArray).orEmpty()
+        val items = content.mapNotNull { element ->
+            val obj = element as? JsonObject ?: return@mapNotNull null
+            val id = obj["id"].asText()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val title = obj["name"].asText()?.takeIf { it.isNotBlank() } ?: "未命名作品"
+            val category = (obj["category"] as? JsonObject)?.get("title").asText()
+            UnifiedSearchItem(
+                source = UnifiedSource.JM,
+                id = id,
+                title = title,
+                author = obj["author"].asText()?.ifBlank { "未知作者" } ?: "未知作者",
+                coverUrl = obj["image"].asText()?.takeIf { it.isNotBlank() },
+                category = category,
+            )
+        }
+        val total = data["total"].asText()?.toIntOrNull() ?: items.size
+        return JmSearchPage(items = items, total = total)
+    }
+
+    private fun decryptSearchResponse(encrypted: String, time: Long): String {
+        val ciphertext = try {
+            Base64.getDecoder().decode(encrypted)
+        } catch (e: IllegalArgumentException) {
+            throw IOException("JM 返回的解码数据无效", e)
+        }
+        var last: Exception? = null
+        for (secret in JM_RESPONSE_SECRETS) {
+            try {
+                val key = md5Hex(time.toString() + secret).toByteArray(StandardCharsets.UTF_8)
+                val text = String(aesEcbDecrypt(ciphertext, key), StandardCharsets.UTF_8)
+                searchJson.parseToJsonElement(text)
+                return text
+            } catch (e: Exception) {
+                last = e
+            }
+        }
+        throw IOException("JM 返回解密失败", last)
+    }
+
+    private companion object {
+        const val JM_VERSION = "2.0.26"
+        const val JM_TOKEN = "185Hcomic3PAPP7R"
+        const val MOBILE_UA =
+            "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
+        val JM_RESPONSE_SECRETS = listOf("185Hcomic3PAPP7R", "18comicAPPContent")
+        val FALLBACK_HOSTS = listOf(
+            "www.cdnbtd.net",
+            "www.cdnutc.cc",
+            "www.cdngwc.net",
+            "www.cdngwc.club",
+        )
+        val HOST_LIST_URLS = listOf(
+            "https://rup4a04-c02.tos-cn-hongkong.bytepluses.com/newsvr-2025.txt",
+            "https://rup4a04-c01.tos-ap-southeast-1.bytepluses.com/newsvr-2025.txt",
+        )
+    }
+}
+
+/**
+ * Native Pixiv illustration search through the same public HibiAPI family that
+ * the bundled viewer uses. Tries independent public nodes so one rate-limited
+ * or unavailable node does not fail the source.
+ */
+internal class PixivSearchClient(
+    private val http: OkHttpClient = searchHttpClient(),
+) {
+    suspend fun search(query: String): PixivSearchPage = withContext(Dispatchers.IO) {
+        var lastError: Exception? = null
+        for (base in orderedBases()) {
+            try {
+                return@withContext searchOnBase(base, query)
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        throw lastError ?: IOException("Pixiv 搜索服务暂时不可用")
+    }
+
+    fun availableBases(): List<String> = BASES
+
+    private fun orderedBases(): List<String> {
+        val preferred = UnifiedRouting.selectedPixivBase
+        return if (preferred != null) listOf(preferred) + BASES.filterNot { it == preferred } else BASES
+    }
+
+    suspend fun illustDetail(id: String): PixivDetail = withContext(Dispatchers.IO) {
+        var lastError: Exception? = null
+        for (base in orderedBases()) {
+            try {
+                return@withContext detailOnBase(base, id)
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        throw lastError ?: IOException("Pixiv 详情服务暂时不可用")
+    }
+
+    private fun detailOnBase(base: String, id: String): PixivDetail {
+        val url = "${base.trimEnd('/')}/illust?id=${URLEncoder.encode(id, "UTF-8")}"
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", MOBILE_UA)
+            .header("Accept", "application/json")
+            .get()
+            .build()
+        val raw = http.newCall(request).execute().use { response ->
+            val body = response.body.string()
+            if (!response.isSuccessful) {
+                val detail = rawError(body)
+                throw IOException("Pixiv HTTP ${response.code}${detail?.let { ": $it" } ?: ""}")
+            }
+            body
+        }
+        val root = searchJson.parseToJsonElement(raw).jsonObject
+        root["error"]?.let { error ->
+            val message = (error as? JsonObject)?.get("message").asText() ?: error.asText() ?: "unknown"
+            throw IOException("Pixiv 节点限流/出错：$message")
+        }
+        val obj = root["illust"] as? JsonObject ?: throw IOException("Pixiv 详情返回格式异常")
+        val urls = obj["image_urls"] as? JsonObject
+        val cover = proxyPixivUrl(
+            urls?.get("large").asText() ?: urls?.get("medium").asText() ?: urls?.get("square_medium").asText()
+        )
+        val pageUrls = mutableListOf<String>()
+        (obj["meta_pages"] as? JsonArray)?.forEach { element ->
+            val pageObj = element as? JsonObject ?: return@forEach
+            val pageUrlsObj = pageObj["image_urls"] as? JsonObject ?: return@forEach
+            val original = pageUrlsObj["original"].asText() ?: pageUrlsObj["large"].asText()
+            proxyPixivUrl(original)?.let { pageUrls.add(it) }
+        }
+        if (pageUrls.isEmpty()) {
+            val single = obj["meta_single_page"] as? JsonObject
+            val original = single?.get("original_image_url").asText()
+                ?: single?.get("medium_image_url").asText()
+                ?: cover
+            proxyPixivUrl(original)?.let { pageUrls.add(it) }
+        }
+        val kind = when (obj["type"].asText()) {
+            "manga" -> "漫画"
+            "illust" -> "插画"
+            else -> null
+        }
+        val author = (obj["user"] as? JsonObject)?.get("name").asText()?.takeIf { it.isNotBlank() } ?: "未知画师"
+        val tags = (obj["tags"] as? JsonArray).orEmpty().mapNotNull { tag ->
+            (tag as? JsonObject)?.get("name").asText() ?: tag.asText()
+        }.filter { it.isNotBlank() }
+        val description = obj["caption"].asText().orEmpty()
+            .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
+            .replace(Regex("<[^>]+>"), "")
+            .replace("&nbsp;", " ")
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .trim()
+        return PixivDetail(
+            id = obj["id"].asText() ?: id,
+            title = obj["title"].asText()?.takeIf { it.isNotBlank() } ?: "无题",
+            author = author,
+            description = description,
+            coverUrl = cover,
+            tags = tags,
+            mediaKind = kind,
+            pageCount = obj["page_count"].asText()?.toIntOrNull() ?: pageUrls.size,
+            pageUrls = pageUrls,
+        )
+    }
+
+    private fun proxyPixivUrl(raw: String?): String? {
+        return raw?.takeIf { it.isNotBlank() }
+            ?.replace("i.pximg.net", "i.pixiv.re")
+            ?.replace("/-/", "/")
+    }
+
+    private fun searchOnBase(base: String, query: String): PixivSearchPage {
+        val encoded = URLEncoder.encode(query, StandardCharsets.UTF_8.toString())
+        val url = "${base.trimEnd('/')}/search?word=$encoded&page=1" +
+            "&search_target=partial_match_for_tags&sort=date_desc"
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", MOBILE_UA)
+            .header("Accept", "application/json")
+            .get()
+            .build()
+        val raw = http.newCall(request).execute().use { response ->
+            val body = response.body.string()
+            if (!response.isSuccessful) {
+                val detail = rawError(body)
+                throw IOException("Pixiv HTTP ${response.code}${detail?.let { ": $it" } ?: ""}")
+            }
+            body
+        }
+        val root = searchJson.parseToJsonElement(raw).jsonObject
+        root["error"]?.let { error ->
+            val message = (error as? JsonObject)?.get("message").asText()
+                ?: error.asText()
+                ?: "unknown"
+            throw IOException("Pixiv 节点限流/出错：$message")
+        }
+        val illusts = root["illusts"] as? JsonArray
+            ?: throw IOException("Pixiv 返回格式异常")
+        val items = illusts.mapNotNull { element ->
+            val obj = element as? JsonObject ?: return@mapNotNull null
+            val id = obj["id"].asText()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val title = obj["title"].asText()?.takeIf { it.isNotBlank() } ?: "无题"
+            val user = obj["user"] as? JsonObject
+            val author = user?.get("name").asText()?.takeIf { it.isNotBlank() } ?: "未知画师"
+            val urls = obj["image_urls"] as? JsonObject
+            val rawCover = urls?.get("large").asText()
+                ?: urls?.get("medium").asText()
+                ?: urls?.get("square_medium").asText()
+            val cover = rawCover?.replace("i.pximg.net", "i.pixiv.re")?.replace("/-/", "/")
+            val kind = when (obj["type"].asText()) {
+                "manga" -> "漫画"
+                "illust" -> "插画"
+                else -> null
+            }
+            UnifiedSearchItem(
+                source = UnifiedSource.PIXIV,
+                id = id,
+                title = title,
+                author = author,
+                coverUrl = cover,
+                mediaKind = kind,
+            )
+        }
+        return PixivSearchPage(items = items, total = items.size)
+    }
+
+    private fun rawError(body: String): String? {
+        return try {
+            val obj = searchJson.parseToJsonElement(body).jsonObject
+            val error = obj["error"]
+            val message = (error as? JsonObject)?.get("message").asText() ?: error.asText()
+            message?.take(80)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private companion object {
+        const val MOBILE_UA =
+            "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
+        val BASES = listOf(
+            "https://hibi-nx.fly.dev/api/pixiv",
+            "https://api.cocomi.eu.org/api/pixiv",
+            "https://hibiapi.cocomi.eu.org/api/pixiv",
+            "https://hibiapi.fly.dev/api/pixiv",
+            "https://hibiapi-alt.onrender.com/api/pixiv",
+            "https://api.pxve.cc/api/pixiv",
+        )
+    }
+}

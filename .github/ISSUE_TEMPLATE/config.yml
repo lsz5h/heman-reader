@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Bika upstream
+    url: https://github.com/shizq123/BIKA
+    about: Bugs that reproduce in unmodified Bika belong upstream.
+  - name: Pixiv Viewer upstream
+    url: https://github.com/asadahimeka/pixiv-viewer-app
+    about: Issues in the upstream Pixiv Viewer web app.

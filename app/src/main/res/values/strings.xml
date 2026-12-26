@@ -1,0 +1,142 @@
+<resources>
+    <string name="app_name">合漫</string>
+
+    <string name="signin_email">账号</string>
+    <string name="signin_password">密码</string>
+    <string name="signup_email">哔咔登录账号 [ 0–9 a-z ._ ]</string>
+    <string name="signup_password">哔咔登录密码（8字以上）</string>
+    <string name="signup_answer">答案</string>
+    <string name="old_password">旧密码</string>
+    <string name="new_password">新密码</string>
+    <string name="input_old_password">输入旧密码</string>
+    <string name="input_new_password">输入新密码</string>
+    <string name="confirm_password">确认密码</string>
+
+    <string name="drawer_show">显示侧滑菜单</string>
+    <string name="drawer_hide">隐藏侧滑菜单</string>
+    <string name="drawer_edit">编辑</string>
+    <string name="drawer_punch_in">打哔咔</string>
+
+    <string name="action_settings">设置</string>
+    <string name="action_search">搜索</string>
+    <string name="action_games">游戏</string>
+    <string name="action_bookmark">书签</string>
+    <string name="action_sort">排序方式</string>
+    <string name="action_delete">全部删除</string>
+    <string name="action_video">视频</string>
+    <string name="action_blacklist">黑名单</string>
+    <string name="keyboard">弹出键盘</string>
+
+    <string name="categories_recommend">推荐</string>
+    <string name="categories_leaderboard">排行榜</string>
+    <string name="categories_apps">哔咔小程序</string>
+    <string name="categories_chat">哔咔留言板</string>
+    <string name="categories_forum">留言板</string>
+    <string name="categories_latest">最近更新</string>
+    <string name="categories_random">随机本子</string>
+
+    <string name="sort_dd">新到旧</string>
+    <string name="sort_da">旧到新</string>
+    <string name="sort_ld">最多爱心</string>
+    <string name="sort_vd">最多指数</string>
+
+    <string name="gender_nan">绅士</string>
+    <string name="gender_nv">淑女</string>
+    <string name="gender_bot">机器人</string>
+
+    <string name="user_avatar">头像</string>
+    <string name="user_nickname">昵称</string>
+    <string name="user_username">哔咔账号</string>
+    <string name="user_birthday">出生日期</string>
+    <string name="user_created_at">注册时间</string>
+    <string name="user_slogan">自我介绍</string>
+
+    <string name="title_activity_splash">SplashActivity</string>
+    <string name="title_activity_main">MainActivity</string>
+
+    <string name="title_categories">分类</string>
+    <string name="title_profile">我的</string>
+    <string name="categories_image">categories_image</string>
+
+    <string name="slogan">这个人很神秘，什么都没有写</string>
+    <string name="level">Lv.</string>
+    <string name="comicsUploaded">上传本子总数：</string>
+    <string name="updated_at">&#160;更新</string>
+    <string name="text_TotalViews">指数：</string>
+    <string name="text_likesCount">人喜欢</string>
+    <string name="text_pagesCount">页</string>
+    <string name="text_commentsCount_start">共</string>
+    <string name="text_commentsCount_end">条评论</string>
+    <string name="text_CommentsType_comic">漫画>></string>
+
+    <string name="footer_loading">加载中，请稍候&#8230;</string>
+    <string name="footer_error">加载失败，点击重试</string>
+    <string name="footer_more">点击加载更多</string>
+    <string name="footer_end">已经到底了</string>
+
+    <!-- Feed -->
+    <string name="feed_action_back">返回</string>
+    <string name="feed_action_favorite_tags">标签收藏夹</string>
+    <string name="feed_action_sort">排序</string>
+    <string name="feed_action_refresh">刷新</string>
+    <string name="feed_current_sort">当前排序：%1$s</string>
+    <string name="feed_clear_filters">清除筛选</string>
+    <string name="feed_active_filters">已选 %1$d 项</string>
+    <string name="feed_loading">加载中…</string>
+    <string name="feed_refreshing">正在刷新…</string>
+    <string name="feed_loading_more">正在加载更多…</string>
+    <string name="feed_no_more">已经到底了</string>
+    <string name="feed_previous_page">上一页</string>
+    <string name="feed_next_page">下一页</string>
+    <string name="feed_page_position">第 %1$d / %2$d 页</string>
+    <string name="feed_page_position_unknown">第 %1$d 页</string>
+    <string name="feed_jump_page_title">跳转到指定页</string>
+    <string name="feed_jump_page_label">页码</string>
+    <string name="feed_jump_page_range">可输入 1～%1$d 页</string>
+    <string name="feed_jump_page_error">请输入 1～%1$d 之间的整数页码</string>
+    <string name="feed_jump_page_confirm">跳转</string>
+    <string name="feed_load_failed">加载失败</string>
+    <string name="feed_empty">暂无内容</string>
+    <string name="feed_empty_current_page">当前没有符合筛选条件的内容</string>
+    <string name="feed_empty_clear_filters">清除筛选并重新加载</string>
+    <string name="feed_refresh_failed">刷新失败，当前显示上次数据</string>
+    <string name="feed_retry">重试</string>
+    <string name="feed_total_count">已加载 %1$d 本</string>
+    <string name="feed_filtered_count">筛选后已加载 %1$d 本</string>
+    <string name="feed_favorites_title">标签收藏夹</string>
+    <string name="feed_favorites_my">我的收藏</string>
+    <string name="feed_favorites_edit">编辑</string>
+    <string name="feed_favorites_done">完成</string>
+    <string name="feed_favorites_empty">暂无收藏，点击上方按钮收藏</string>
+    <string name="feed_favorites_manage_blocked">标签屏蔽管理</string>
+    <string name="feed_favorites_add_tag">新增标签</string>
+    <string name="feed_favorites_close">关闭</string>
+    <string name="feed_favorites_remove_current">已收藏当前标签（点击取消）</string>
+    <string name="feed_favorites_add_current">收藏当前标签</string>
+    <string name="feed_favorites_delete">删除</string>
+    <string name="feed_favorites_unavailable">无法打开，建议删除</string>
+    <string name="feed_favorites_rename">编辑名称</string>
+    <string name="feed_favorites_move_up">上移</string>
+    <string name="feed_favorites_move_down">下移</string>
+    <string name="feed_dialog_cancel">取消</string>
+    <string name="feed_add_favorite_title">新增自定义标签</string>
+    <string name="feed_add_favorite_label">标签名称</string>
+    <string name="feed_add_favorite_confirm">添加</string>
+    <string name="feed_rename_favorite_title">重命名标签</string>
+    <string name="feed_rename_favorite_label">新名称</string>
+    <string name="feed_rename_favorite_confirm">保存</string>
+    <string name="filter_select_title">选择%1$s</string>
+    <string name="filter_global_enabled">全局生效</string>
+    <string name="filter_min_pages">最少页数</string>
+    <string name="filter_max_pages">最多页数</string>
+    <string name="filter_range_separator">至</string>
+    <string name="filter_add">添加</string>
+    <string name="filter_exclude_prefix">排除：%1$s</string>
+
+    <string name="chat_min_level">等级限制：</string>
+    <string name="chat_min_register_days">注册天数限制：</string>
+    <string name="comic_creator_avatar">头像</string>
+    <string name="feed_append_loading">正在加载下一页…</string>
+    <string name="feed_append_failed">加载下一页失败，点击重试</string>
+    <string name="feed_append_no_more">已加载全部</string>
+</resources>
