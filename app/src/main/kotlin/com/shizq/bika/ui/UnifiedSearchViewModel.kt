@@ -130,6 +130,12 @@ class UnifiedSearchViewModel @Inject constructor(
         search(query, force = false)
     }
 
+    /** Pick a type-ahead candidate by id, including short or ambiguous aliases. */
+    fun submitCandidate(candidateId: String) {
+        val plan = SearchKeywordPlanner.planById(candidateId) ?: return
+        beginSearch(plan, force = false)
+    }
+
     fun clearHistory() {
         UnifiedRouting.clearSearchHistory()
         state = state.copy(recentSearches = emptyList())
@@ -232,6 +238,10 @@ class UnifiedSearchViewModel @Inject constructor(
     private fun search(rawQuery: String, force: Boolean) {
         if (rawQuery.isBlank()) return
         val plan = SearchKeywordPlanner.plan(rawQuery)
+        beginSearch(plan, force)
+    }
+
+    private fun beginSearch(plan: SearchQueryPlan, force: Boolean) {
         val query = plan.canonicalQuery
         if (query.isEmpty()) return
         if (!force && state.searchedQuery == query && !state.isSearching && state.bika.error == null &&

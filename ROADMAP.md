@@ -1,6 +1,6 @@
 # Roadmap
 
-Status reflects the `v0.11.2-alpha` source snapshot. Items are ordered by user value and dependency, not by promised dates.
+Status reflects the `v0.12.0-alpha` source snapshot. Items are ordered by user value and dependency, not by promised dates.
 
 ## P0 — finish the “one app” foundation
 
@@ -20,6 +20,8 @@ Status reflects the `v0.11.2-alpha` source snapshot. Items are ordered by user v
 - [ ] Pixiv novels (detail + native reader), or a clear source-page fallback.
 - [x] **Segmented search loading (v0.11):** Bika / JMComic3 / Pixiv server pages append independently with auto-load near the grid end and a manual 「加载更多」 fallback; de-duplicated cards stay on screen on a later-page error.
 - [x] **Canonical search prompts + per-source language mapping (v0.11.2):** unified Chinese chips map to Bika/JM Chinese titles and Pixiv Japanese tags; unknown words pass through; history aliases normalize; pagination keeps the applied variant.
+- [x] **Scalable multilingual dictionary + type-ahead candidate chooser (v0.12.0):** 802-entry JSON asset generated from AniList + bangumi-data + curated seeds; input suggestions, ambiguity handling and `planById` candidate selection.
+- [ ] Dictionary online update channel + user-local alias editor/import; optional opt-in long-tail resolver (planned follow-ups).
 - [ ] Search result type filters (illustration / manga / novel) and further source-specific filters.
 - [ ] Unified reader settings (direction, brightness, auto-append etc.).
 

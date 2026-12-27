@@ -12,6 +12,7 @@ import coil3.SingletonImageLoader
 import com.shizq.bika.core.download.Download
 import com.shizq.bika.core.logging.LoggingConfigurator
 import com.shizq.bika.sync.initializers.Sync
+import com.shizq.bika.ui.SearchKeywordPlanner
 import com.shizq.bika.util.ProfileVerifierLogger
 import dagger.hilt.android.HiltAndroidApp
 import io.github.oshai.kotlinlogging.KotlinLogging
@@ -31,6 +32,7 @@ class BikaApplication : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         initializeLogging()
+        SearchKeywordPlanner.init(this)
 //        setStrictModePolicy()
         Sync.initialize(this)
         Download.initialize(this)

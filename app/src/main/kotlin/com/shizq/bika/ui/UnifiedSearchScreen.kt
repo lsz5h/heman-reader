@@ -104,6 +104,17 @@ fun UnifiedSearchScreen(
     val query = state.query.trim()
     var selectedSourceName by rememberSaveable { mutableStateOf(UnifiedSource.BIKA.name) }
     val selectedSource = UnifiedSource.entries.firstOrNull { it.name == selectedSourceName } ?: UnifiedSource.BIKA
+    val candidateQuery = state.query.trim()
+    val candidates = remember(candidateQuery, state.searchedQuery) {
+        if (candidateQuery.isEmpty()) {
+            emptyList()
+        } else {
+            SearchKeywordPlanner.candidates(candidateQuery, limit = 6)
+                .filterNot { it.display.equals(candidateQuery, ignoreCase = true) }
+        }
+    }
+    val showCandidates = candidateQuery.isNotEmpty() && candidates.isNotEmpty() &&
+        (state.searchedQuery != candidateQuery || SearchKeywordPlanner.isAmbiguous(candidateQuery))
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -136,6 +147,13 @@ fun UnifiedSearchScreen(
                 keyboardActions = KeyboardActions(onSearch = { viewModel.submit() }),
             )
             Spacer(Modifier.height(2.dp))
+            if (showCandidates) {
+                SearchCandidatePanel(
+                    candidates = candidates,
+                    onPickCandidate = viewModel::submitCandidate,
+                )
+                Spacer(Modifier.height(4.dp))
+            }
         }
 
         if (state.searchedQuery == null) {
@@ -157,6 +175,57 @@ fun UnifiedSearchScreen(
                 onRetrySource = viewModel::retrySource,
                 onLoadMore = viewModel::loadMore,
             )
+        }
+    }
+}
+
+@Composable
+private fun SearchCandidatePanel(
+    candidates: List<SearchCandidate>,
+    onPickCandidate: (String) -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(modifier = Modifier.padding(vertical = 2.dp)) {
+            candidates.forEach { candidate ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onPickCandidate(candidate.id) }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = candidate.display,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (!candidate.subtitle.isNullOrBlank()) {
+                            Text(
+                                text = candidate.subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

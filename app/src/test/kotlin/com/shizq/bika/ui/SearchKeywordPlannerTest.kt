@@ -1,10 +1,25 @@
 package com.shizq.bika.ui
 
+import java.io.File
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class SearchKeywordPlannerTest {
+    @BeforeTest
+    fun loadBundledDictionary() {
+        val candidates = listOf(
+            File("src/main/assets/search_aliases.json"),
+            File("app/src/main/assets/search_aliases.json"),
+        )
+        val asset = candidates.firstOrNull { it.isFile }
+            ?: error("search_aliases.json not found from ${File(".").absolutePath}")
+        SearchKeywordPlanner.loadFromJson(asset.readText(Charsets.UTF_8))
+    }
+
     @Test
     fun suggestionLabelsUseOneCanonicalLanguage() {
         assertEquals(
@@ -12,6 +27,21 @@ class SearchKeywordPlannerTest {
             SearchKeywordPlanner.suggestedLabels,
         )
         assertTrue(SearchKeywordPlanner.suggestedLabels.none { it == "初音ミク" || it == "韩漫" })
+    }
+
+    @Test
+    fun bundledDictionaryCoversManyIps() {
+        val candidates = SearchKeywordPlanner.candidates("鬼灭")
+        assertTrue(candidates.any { it.display == "鬼灭之刃" }, "candidates=$candidates")
+        val miku = SearchKeywordPlanner.candidates("初音")
+        assertEquals("初音未来", miku.first().display)
+        assertTrue(
+            SearchKeywordPlanner.candidates("frieren").any { it.display == "葬送的芙莉莲" },
+            "frieren alias should be type-ahead searchable",
+        )
+        assertTrue(
+            SearchKeywordPlanner.candidates("进击").any { it.display == "进击的巨人" },
+        )
     }
 
     @Test
@@ -34,6 +64,8 @@ class SearchKeywordPlannerTest {
         assertEquals("蔚蓝档案", SearchKeywordPlanner.plan("蔚藍檔案").canonicalQuery)
         assertEquals("葬送的芙莉莲", SearchKeywordPlanner.plan("葬送のフリーレン").canonicalQuery)
         assertEquals("Fate/stay night", SearchKeywordPlanner.plan("fsn").canonicalQuery)
+        assertEquals("Fate/stay night", SearchKeywordPlanner.plan("fate stay night").canonicalQuery)
+        assertEquals("鬼灭之刃", SearchKeywordPlanner.plan("kimetsu no yaiba").canonicalQuery)
     }
 
     @Test
@@ -54,9 +86,43 @@ class SearchKeywordPlannerTest {
     }
 
     @Test
+    fun frierenUsesJapaneseTitleOnPixiv() {
+        val plan = SearchKeywordPlanner.plan("frieren")
+        assertEquals("葬送的芙莉莲", plan.canonicalQuery)
+        assertEquals("葬送的芙莉莲", plan.primaryFor(UnifiedSource.BIKA))
+        assertEquals("葬送のフリーレン", plan.primaryFor(UnifiedSource.PIXIV))
+    }
+
+    @Test
     fun everySuggestionResolvesToItself() {
         SearchKeywordPlanner.suggestedLabels.forEach { label ->
             assertEquals(label, SearchKeywordPlanner.plan(label).canonicalQuery)
         }
+    }
+
+    @Test
+    fun ambiguousAliasIsNotAutoGuessedButCandidateCanBeChosenById() {
+        // fma is an AniList synonym shared by both the base FMA entry and Brotherhood.
+        assertTrue(SearchKeywordPlanner.isAmbiguous("fma"))
+        assertEquals("fma", SearchKeywordPlanner.plan("fma").canonicalQuery)
+
+        val candidates = SearchKeywordPlanner.candidates("fma")
+        assertTrue(candidates.size >= 2, "expected ambiguous candidates, got $candidates")
+        assertTrue(candidates.all { it.display.contains("炼金术师") }, "unexpected fma candidates: $candidates")
+        val chosen = candidates.first()
+        val plan = SearchKeywordPlanner.planById(chosen.id)
+        assertNotNull(plan)
+        assertEquals(chosen.display, plan.canonicalQuery)
+        assertFalse(plan.canonicalQuery == "fma")
+        // Punctuation-insensitive lookup still resolves a canonical label whose display has brackets.
+        assertEquals("【我推的孩子】", SearchKeywordPlanner.plan("我推的孩子").canonicalQuery)
+    }
+
+    @Test
+    fun shortGenericAliasIsCandidateOnly() {
+        // Short exact aliases are intentionally not auto-applied from free text;
+        // tapping the candidate uses the id-based plan instead.
+        val candidates = SearchKeywordPlanner.candidates("死神")
+        assertTrue(candidates.any { it.display == "死神" || it.display.contains("死神") })
     }
 }

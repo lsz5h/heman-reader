@@ -45,6 +45,16 @@ Sanyuanse is an unofficial, non-commercial personal hobby project made by a stud
 
 The clean public developer-preview APK is built from this public source without any third-party web bundle. It does contain the restored in-app source icons described above; the launcher icon remains original pure tricolor artwork.
 
+## Search alias metadata (v0.12.0)
+
+`app/src/main/assets/search_aliases.json` contains only work/character titles, synonyms and derived per-source search query hints. It is generated offline by `scripts/build_search_aliases.py` from:
+
+- **bangumi-data** (v0.3.242), <https://github.com/bangumi-data/bangumi-data> — Chinese/English title translations, licensed **CC-BY-4.0**; attribution and source note are also embedded in the asset's `sources` field.
+- **AniList** public GraphQL metadata, <https://anilist.co> — popular anime/manga titles and synonyms; accessed as public metadata subject to AniList's own terms. Sanyuanse is not affiliated with or endorsed by AniList.
+- **Sanyuanse manual seeds** — eleven curated game/character/tag entries and query overrides (原神、初音未来、蔚蓝档案、Fate/stay night、崩坏：星穹铁道、崩坏3、明日方舟、绝区零、鸣潮、东方Project、同人).
+
+No synopsis, images, ratings, user data or machine translations are included. Titles and trademarks belong to their respective owners; the dictionary is an interoperability/search aid only.
+
 ## Libraries
 
 The Android modules depend on open-source libraries listed in `gradle/libs.versions.toml`, including Jetpack Compose, Material 3, Hilt/Dagger, Room, Ktor, OkHttp, Coil, kotlinx.coroutines and kotlinx.serialization. They are resolved from Maven repositories at build time and are not vendored. Their own licences apply.
