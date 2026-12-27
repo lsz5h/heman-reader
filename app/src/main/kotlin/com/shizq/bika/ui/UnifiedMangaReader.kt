@@ -329,50 +329,9 @@ internal fun UnifiedMangaReader(
             .fillMaxSize()
             .background(UnifiedReaderBg),
     ) {
-        if (total <= 0) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("没有取到可显示的页面", color = Color.White)
-            }
-        } else {
-            when (mode) {
-                MangaReaderMode.WEBTOON -> {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.Top,
-                    ) {
-                        items(pages, key = { "${it.page}-${it.url}" }) { page ->
-                            MangaPageContent(page = page, webtoon = true)
-                        }
-                    }
-                }
-
-                MangaReaderMode.VERTICAL_PAGER -> {
-                    VerticalPager(
-                        state = pagerState,
-                        modifier = Modifier.fillMaxSize(),
-                        key = { pages[it].page },
-                    ) { index ->
-                        MangaPageContent(page = pages[index], webtoon = false)
-                    }
-                }
-
-                MangaReaderMode.LTR, MangaReaderMode.RTL -> {
-                    HorizontalPager(
-                        state = pagerState,
-                        modifier = Modifier.fillMaxSize(),
-                        reverseLayout = mode == MangaReaderMode.RTL,
-                        key = { pages[it].page },
-                    ) { index ->
-                        MangaPageContent(page = pages[index], webtoon = false)
-                    }
-                }
-            }
-        }
-
-        // Transparent tap-zone layer above the scroll content but below all
-        // controls. Keeping it off the root lets buttons/bars consume their
-        // own taps without also toggling the menu.
+        // This is the parent of the scroll/pager content, not a sibling overlay:
+        // drags keep reaching the list/pager, taps are observed here as well.
+        // Top/bottom controls are later siblings and consume their own taps.
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -391,7 +350,48 @@ internal fun UnifiedMangaReader(
                         }
                     }
                 },
-        )
+        ) {
+            if (total <= 0) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("没有取到可显示的页面", color = Color.White)
+                }
+            } else {
+                when (mode) {
+                    MangaReaderMode.WEBTOON -> {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.Top,
+                        ) {
+                            items(pages, key = { "${it.page}-${it.url}" }) { page ->
+                                MangaPageContent(page = page, webtoon = true)
+                            }
+                        }
+                    }
+
+                    MangaReaderMode.VERTICAL_PAGER -> {
+                        VerticalPager(
+                            state = pagerState,
+                            modifier = Modifier.fillMaxSize(),
+                            key = { pages[it].page },
+                        ) { index ->
+                            MangaPageContent(page = pages[index], webtoon = false)
+                        }
+                    }
+
+                    MangaReaderMode.LTR, MangaReaderMode.RTL -> {
+                        HorizontalPager(
+                            state = pagerState,
+                            modifier = Modifier.fillMaxSize(),
+                            reverseLayout = mode == MangaReaderMode.RTL,
+                            key = { pages[it].page },
+                        ) { index ->
+                            MangaPageContent(page = pages[index], webtoon = false)
+                        }
+                    }
+                }
+            }
+        }
 
         // Bika-style eye-care veil: purely visual and doesn't intercept gestures.
         if (eyeDim > 0.001f) {
