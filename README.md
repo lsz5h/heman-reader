@@ -157,6 +157,23 @@ This repository is **not** a redistribution of the three full apps. In particula
 
 > If you fork and publish an APK or a repository containing third-party web bundles or logos, **you** are responsible for having the right to redistribute them and for complying with all applicable licenses (including retaining the MIT copyright notice for Pixiv Viewer if its code/distribution is included, and any permission required for JMComic3 material). This repository deliberately stays on the safe side by keeping those bundles out of Git.
 
+## Clean public developer preview (v0.9.0-alpha)
+
+The first binary preview is attached to [Releases · v0.9.0-alpha](https://github.com/lsz5h/sanyuanse/releases/tag/v0.9.0-alpha). It is built by the Gradle **release** variant on a NAS from this public source only, then signed with a dedicated Sanyuanse release key. It contains no third-party web bundles and no upstream source-logo artwork.
+
+| Asset | ABI | Size | SHA-256 |
+|---|---|---:|---|
+| `sanyuanse-v0.9.0-alpha-clean-arm64-v8a.apk` | arm64-v8a | 6,251,759 bytes | `07e5ae2d0033b85155392f1186f59ab05a1bfa86ae4ace09bc7c80f8464fc2a2` |
+| `sanyuanse-v0.9.0-alpha-clean-armeabi-v7a.apk` | armeabi-v7a | 6,247,667 bytes | `6f2ac45ced862f8eff1f8f1bbd4b40fd0f5ff05bae75c32fb1324d43e8084a5a` |
+| `sanyuanse-v0.9.0-alpha-clean-x86_64.apk` | x86_64 (emulator) | 6,251,753 bytes | `4b5da9bf0435aeb64f4da15a1fa2e0a18ded3743753f21beead20c5a09985d32` |
+
+- App label: 三原色 · package `com.shizq.bika.unified` · `versionCode 80` · `versionName 1.11.28` (inherited upstream value).
+- Release signing certificate SHA-256: `C5:79:32:9E:37:94:1B:3C:3D:41:39:DC:02:4B:5E:00:10:47:72:C5:26:71:63:54:71:AE:20:B4:CC:B5:61:C8`. The public certificate is attached to the release; the private key is kept outside Git with an encrypted backup.
+- **Signature change:** this release key is distinct from the development key used for earlier local debug-signed builds. Uninstall an earlier 三原色/合漫 debug build before installing this preview on the same phone; future clean previews signed with this release key will upgrade normally.
+- **What works:** native unified search/tabs, native detail/reader paths, native settings and the in-app declarations. The release APK was smoke-tested on a clean Android 11 x86_64 KVM emulator on the NAS (installed, launched, new pure-tricolor launcher icon and original source badges rendered, search returned live JM/Pixiv results, poster grid switched, Pixiv covers loaded).
+- **What is intentionally missing:** JMComic3 and Pixiv Viewer web bundles are not included, so their in-app WebView login/source pages and features that require those web bundles are unavailable in this preview. They can still be explored through the project's native clients where the public APIs respond. This is a developer preview, not a Play Store or feature-complete consumer release.
+- **Not yet verified on a physical phone:** authenticated Bika detail/chapter/reader flow and real touch/performance. The emulator had no Bika login and no real phone was attached to this build pass.
+
 ## Getting started
 
 ### Requirements
