@@ -88,7 +88,7 @@ Sanyuanse 是在 **DeepSeek Harness** 中借助 DeepSeek 驱动的编码智能�
 - Routing centre has manual selection and automatic fallback, but not live latency probing or “pick fastest automatically”.
 - Unified library (favourites / history / downloads) and cross-source progress are not implemented.
 - Pixiv novels are not part of the native reader yet; native image viewer has no pinch-zoom/save.
-- The unified reader and v0.8 Bika detail/search/preferences UI are compiled and CI-checked but still need a recorded real-device pass; Pixiv *illustrations* intentionally keep the simpler gallery viewer. Automatic next-chapter continuation and double-page spreads are not yet ported from Bika.
+- The unified reader and v0.8 Bika detail/search/preferences UI are compiled and CI-checked, and a first **headless Android 11 x86_64 emulator smoke test** on the NAS verified launch, the horizontal search tabs with live results (JM/Pixiv), the poster grid, and the new native preference screens. The emulator had no logged-in Bika account, so Bika's authenticated detail/reader round-trip and physical-device gestures/performance still need a real-device pass. Pixiv *illustrations* intentionally keep the simpler gallery viewer. Automatic next-chapter continuation and double-page spreads are not yet ported from Bika.
 - Release/R8 build, versioned migrations and public release signing are not polished yet.
 - No third-party web bundle is included in this repository, so a fresh clone is a *source checkout*, not an out-of-the-box full app build until you follow [docs/BUILDING.md](docs/BUILDING.md#prepare-the-web-sources).
 

@@ -88,6 +88,7 @@ Outputs (ABI split, after ABI-split configuration):
 ```
 app/build/outputs/apk/debug/BIKA_v1.11.28_armeabi-v7a.apk
 app/build/outputs/apk/debug/BIKA_v1.11.28_arm64-v8a.apk
+app/build/outputs/apk/debug/BIKA_v1.11.28_x86_64.apk
 ```
 
 Install on a device with USB debugging enabled:
@@ -95,6 +96,8 @@ Install on a device with USB debugging enabled:
 ```bash
 adb install -r app/build/outputs/apk/debug/BIKA_v1.11.28_armeabi-v7a.apk
 ```
+
+The `x86_64` split is intended for the Android Emulator on an x86_64 host (for example a headless KVM AVD on a Linux machine). Source checkouts without local signing credentials produce unsigned debug APKs; sign the emulator artifact with `apksigner` and a local test keystore before installing it. Never commit that keystore.
 
 For release/R8, supply your own signing secrets. Do not reuse or publish the maintainers’ local development keystore; the original upstream Bika keystore has been removed from this fork’s public tree.
 

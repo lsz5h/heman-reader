@@ -888,7 +888,7 @@ private fun MineScreen(isBikaLoggedIn: Boolean, onOpenSettings: () -> Unit, onOp
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            "线路分流 · 搜索显示 · 三源设置",
+                "线路分流 · 搜索显示 · 作品偏好",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

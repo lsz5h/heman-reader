@@ -194,7 +194,7 @@ private fun SearchIntro(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "哔咔、JMComic3 和 Pixiv 的结果会在这一页同时出现，统一用原生卡片展示。哪一个源慢或失败都不会拖住另外两个。",
+                    text = "哔咔、JMComic3 和 Pixiv 会同时搜索，结果按来源标签横向切换；每个来源独立显示加载、数量或错误，慢的来源不会压住其他结果。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
                 )
@@ -298,7 +298,7 @@ private fun SearchIntro(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "在顶部输入漫画名、插画关键词或作者名，按键盘上的搜索键即可。点任意结果会直接打开该来源的详情页；搜索结果本身始终留在这个原生页面。",
+                    "在顶部输入漫画名、插画关键词或作者名，按键盘上的搜索键即可。三个来源并发搜索，用上方横向标签切换查看；点任意结果会进入同一个原生详情页模板，返回仍回到这里的搜索结果。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -454,7 +454,7 @@ private fun SourceResultTab(
                 Text(
                     text = when {
                         state.loading -> "搜索中…"
-                        state.error != null -> "出错 · 点此查看"
+                        state.error != null -> "出错 · 查看"
                         else -> "${state.total} 条"
                     },
                     style = MaterialTheme.typography.labelSmall,
