@@ -157,22 +157,23 @@ This repository is **not** a redistribution of the three full apps. In particula
 
 > If you fork and publish an APK or a repository containing third-party web bundles or logos, **you** are responsible for having the right to redistribute them and for complying with all applicable licenses (including retaining the MIT copyright notice for Pixiv Viewer if its code/distribution is included, and any permission required for JMComic3 material). This repository deliberately stays on the safe side by keeping those bundles out of Git.
 
-## Clean public developer preview (v0.9.0-alpha)
+## Clean public developer preview (v0.10.0-alpha)
 
-The first binary preview is attached to [Releases · v0.9.0-alpha](https://github.com/lsz5h/sanyuanse/releases/tag/v0.9.0-alpha). It is built by the Gradle **release** variant on a NAS from this public source only, then signed with a dedicated Sanyuanse release key. It contains no third-party web bundles and no upstream source-logo artwork.
+The current binary preview is attached to [Releases · v0.10.0-alpha](https://github.com/lsz5h/sanyuanse/releases/tag/v0.10.0-alpha). It is built by the Gradle **release** variant on a NAS from this public source only, then signed with the dedicated Sanyuanse release key. The launcher identity remains original pure-tricolor artwork; original Bika/JMComic3/Pixiv Viewer icons appear only inside the app for source recognition. No third-party web bundles are included. The earlier v0.9.0-alpha release temporarily used custom in-app badges; v0.10 corrects that and restores the original in-app icons.
 
 | Asset | ABI | Size | SHA-256 |
 |---|---|---:|---|
-| `sanyuanse-v0.9.0-alpha-clean-arm64-v8a.apk` | arm64-v8a | 6,251,759 bytes | `07e5ae2d0033b85155392f1186f59ab05a1bfa86ae4ace09bc7c80f8464fc2a2` |
-| `sanyuanse-v0.9.0-alpha-clean-armeabi-v7a.apk` | armeabi-v7a | 6,247,667 bytes | `6f2ac45ced862f8eff1f8f1bbd4b40fd0f5ff05bae75c32fb1324d43e8084a5a` |
-| `sanyuanse-v0.9.0-alpha-clean-x86_64.apk` | x86_64 (emulator) | 6,251,753 bytes | `4b5da9bf0435aeb64f4da15a1fa2e0a18ded3743753f21beead20c5a09985d32` |
+| `sanyuanse-v0.10.0-alpha-clean-arm64-v8a.apk` | arm64-v8a | 6,292,775 bytes | `11a89e1cecc6bb80969b6de79ee80c365d39ec166a0a697774576fd6dd1f40ca` |
+| `sanyuanse-v0.10.0-alpha-clean-armeabi-v7a.apk` | armeabi-v7a | 6,288,683 bytes | `3814557de75d89489e23e879d9770d0fcbeb977869ff27332e6f16d0074f407b` |
+| `sanyuanse-v0.10.0-alpha-clean-x86_64.apk` | x86_64 (emulator) | 6,292,769 bytes | `20c044d67656fa2af0808bf6e2b2f268d6d7520a17646adba1f2831ce59d79a0` |
 
-- App label: 三原色 · package `com.shizq.bika.unified` · `versionCode 80` · `versionName 1.11.28` (inherited upstream value).
+- App label: 三原色 · package `com.shizq.bika.unified` · `versionCode 81` · `versionName 1.11.28` (inherited upstream value).
 - Release signing certificate SHA-256: `C5:79:32:9E:37:94:1B:3C:3D:41:39:DC:02:4B:5E:00:10:47:72:C5:26:71:63:54:71:AE:20:B4:CC:B5:61:C8`. The public certificate is attached to the release; the private key is kept outside Git with an encrypted backup.
-- **Signature change:** this release key is distinct from the development key used for earlier local debug-signed builds. Uninstall an earlier 三原色/合漫 debug build before installing this preview on the same phone; future clean previews signed with this release key will upgrade normally.
-- **What works:** native unified search/tabs, native detail/reader paths, native settings and the in-app declarations. The release APK was smoke-tested on a clean Android 11 x86_64 KVM emulator on the NAS (installed, launched, new pure-tricolor launcher icon and original source badges rendered, search returned live JM/Pixiv results, poster grid switched, Pixiv covers loaded).
+- **Signing / upgrade path:** v0.10 uses the same release key as v0.9, so it installs as an upgrade over v0.9. That key is distinct from the development key used by earlier local debug-signed builds: uninstall an old 三原色/合漫 debug build before installing this preview on the same phone.
+- **What works:** native unified search/tabs, native detail/reader paths, native settings, the in-app declarations, and the new local unified watch history. Fresh-install v0.10 release APK smoke test on the NAS Android 11 x86_64 KVM emulator: original in-app icons rendered on the source hub/tabs/details; opening a Pixiv detail created one history row; row reopened the detail and Back returned to history; history survived a force-stop/relaunch; opening a JM album and reading to page 2 of 28 updated the row to `看到 2 / 28 页`, sorted it to the top, and reopening showed `继续阅读 · 上次到第 2 页` with the reader starting at `2 / 28`.
 - **What is intentionally missing:** JMComic3 and Pixiv Viewer web bundles are not included, so their in-app WebView login/source pages and features that require those web bundles are unavailable in this preview. They can still be explored through the project's native clients where the public APIs respond. This is a developer preview, not a Play Store or feature-complete consumer release.
 - **Not yet verified on a physical phone:** authenticated Bika detail/chapter/reader flow and real touch/performance. The emulator had no Bika login and no real phone was attached to this build pass.
+- **History notes:** entries are stored only in app-private preferences on the device (latest 100 works, one row per source+work). Clear/remove affect only this local list; account sessions, source favourites and the reader's saved resume positions are not deleted. Bika chapter selection/resume is implemented and compile-checked, but its authenticated end-to-end path could not be exercised on the logged-out emulator.
 
 ## Getting started
 

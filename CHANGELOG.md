@@ -20,9 +20,12 @@ This is an early source repository. Versions before `v0.4.2-alpha` were develope
 - History is capped at 100 rows, serialized as JSON in the `unified_native_settings` preferences. The screen refreshes after returning from a detail and after remove/clear.
 - `versionCode` 80 → 81, in-app version label v0.10.0-alpha. `versionName 1.11.28` remains inherited from upstream.
 
-**Verification status for this release**
+**Verification for this release**
 
-- See the `v0.10.0-alpha` GitHub prerelease/assets and final notes for the signed clean build, emulator test evidence and known limits. JM/Pixiv web bundles remain excluded from the public clean preview.
+- Public-source `:app:assembleRelease` on the NAS succeeded in 2m51s; three outputs signed with the same Sanyuanse release key as v0.9 (v2/v3 signatures valid). Signed assets: arm64-v8a 6,292,775 B (`11a89e…f40ca`), armeabi-v7a 6,288,683 B (`381455…4f407b`), x86_64 6,292,769 B (`20c044…79a0`).
+- Fresh-install v0.10 release APK on the NAS Android 11 x86_64 emulator: launcher remains pure tricolor while original Bika/JM/Pixiv icons render inside the app; search returned live results; opening a Pixiv illustration created history row #1; selecting it reopened the native detail and Back returned to history; the row survived a force-stop/relaunch.
+- Opened a JM album (original JM icon and detail rendered), entered the native reader at page 1/28, scrolled to page 2/28, then returned to `我的 → 历史`: two rows, newest JM first with badge `看到 2 / 28 页`, Pixiv second with cover and relative time. Reopening JM showed action `继续阅读 · 上次到第 2 页` and the reader resumed at `2 / 28`. The first reload after resume hit transient `Connection reset` on some JM images, but the saved page position itself was correct.
+- JM/Pixiv web bundles remain excluded from the public clean preview. Bika authenticated chapter resume and physical-phone testing remain unverified (logged-out emulator); removal/clear controls are implemented but were not part of the quick smoke pass.
 
 ## v0.9.0-alpha — 2026-12-27 (original pure-tricolor branding + first clean public developer-preview APK)
 
