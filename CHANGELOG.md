@@ -4,9 +4,18 @@
 
 This is an early source repository. Versions before `v0.4.2-alpha` were developed locally and are recorded here for context; the public source snapshot starts at `v0.5.0-alpha`.
 
+## v0.7.0-alpha — 2026-12-27 (native reader parity + navigation; compiled, pending real-device verification)
+
+- Replaced the bare JM/Pixiv-manga vertical list with a new **UnifiedMangaReader** that follows Bika's reading-surface patterns: immersive fullscreen with system bars synchronized to the controls, keep-screen-on, centre-tap menu toggle, direction-aware left/right tap zones, hidden-controls page badge and dark edge-to-edge pages.
+- Added four persisted reading layouts: 条漫（无缝竖向连续）, 单页从左到右, 单页从右到左, 单页从上到下. Horizontal layouts support swipe paging and reverse layout; all modes resume from the last page of each JM album / Pixiv manga work.
+- Added Bika-style reader controls: scrubber slider, previous/next page, jump-to-page dialog with numeric validation, and a settings bottom sheet with layout picker, eye-care dim slider (0–60%), auto-scroll toggle and 1–10 speed. Auto-scroll is webtoon-only, shows a pause/speed HUD and pauses automatically at the end.
+- Added a memory-bounded decoded-page LRU cache with in-flight request deduplication and adjacent-page prefetch (previous/current/next/two-ahead in webtoon); per-page error/retry remains. Removed the superseded old reader code from NativeDetailScreen.
+- **Navigation fix:** `UnifiedRoot` now intercepts system/predictive Back for native overlays. Routing centre → back returns to Settings instead of exiting; About returns to Settings if opened there or to Mine otherwise; Settings closes its overlay.
+- Android package/applicationId `com.shizq.bika.unified` remains unchanged. The new gestures and settings are compile-verified only; no real-device pass has been recorded yet.
+
 ## v0.6.0-alpha — 2026-12-27 (rebrand)
 
-- Renamed the app and project from 合漫 / Heman to **三原色 / Sanyuanse**; updated in-app labels, About/Legal links, README/docs, repository name and GitHub metadata; added a custom Social preview banner. Android applicationId/package unchanged for update continuity.
+- Renamed the app and project from 合漫 / Heman to **三原色 / Sanyuanse**; updated in-app labels, About/Legal links, README/docs, repository name and GitHub metadata; added a custom Social preview banner asset to `docs/assets/social-preview.png` (GitHub web upload had not succeeded at the time of this entry). Android applicationId/package unchanged for update continuity.
 - No functional behavior changes relative to v0.5.0-alpha.
 
 ## v0.5.0-alpha — 2026-12-27 (public source snapshot; latest UI pending device verification)

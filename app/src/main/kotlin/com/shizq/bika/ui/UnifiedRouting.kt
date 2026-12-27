@@ -14,6 +14,10 @@ object UnifiedRouting {
     private const val KEY_PIXIV_BASE = "pixiv_preferred_base"
     private const val KEY_SEARCH_LIMIT = "search_result_limit"
     private const val KEY_SEARCH_HISTORY = "search_history"
+    private const val KEY_READER_MODE = "reader_mode"
+    private const val KEY_READER_DIM = "reader_dim"
+    private const val KEY_READER_AUTO_SPEED = "reader_auto_speed"
+    private const val KEY_READER_PROGRESS_PREFIX = "reader_progress_"
 
     @Volatile
     var selectedJmHost: String? = null
@@ -23,6 +27,18 @@ object UnifiedRouting {
         private set
     @Volatile
     var searchResultLimit: Int = 30
+        private set
+    /** Unified native manga reader preferences (shared by JM and Pixiv manga). */
+    @Volatile
+    var readerMode: String = "webtoon"
+        private set
+    /** 0f..0.6f black eye-care veil over the reader pages. */
+    @Volatile
+    var readerDim: Float = 0f
+        private set
+    /** 1..10, used only by the continuous vertical webtoon auto-scroll. */
+    @Volatile
+    var readerAutoSpeed: Int = 5
         private set
 
     private var prefs: SharedPreferences? = null
@@ -36,6 +52,9 @@ object UnifiedRouting {
             selectedJmHost = p.getString(KEY_JM_HOST, null)
             selectedPixivBase = p.getString(KEY_PIXIV_BASE, null)
             searchResultLimit = p.getInt(KEY_SEARCH_LIMIT, 30).coerceIn(10, 30)
+            readerMode = p.getString(KEY_READER_MODE, "webtoon") ?: "webtoon"
+            readerDim = p.getFloat(KEY_READER_DIM, 0f).coerceIn(0f, 0.6f)
+            readerAutoSpeed = p.getInt(KEY_READER_AUTO_SPEED, 5).coerceIn(1, 10)
         }
     }
 
@@ -78,5 +97,31 @@ object UnifiedRouting {
 
     fun clearSearchHistory() {
         prefs?.edit()?.remove(KEY_SEARCH_HISTORY)?.apply()
+    }
+
+    fun setReaderMode(mode: String) {
+        readerMode = mode
+        prefs?.edit()?.putString(KEY_READER_MODE, mode)?.apply()
+    }
+
+    fun setReaderDim(value: Float) {
+        val safe = value.coerceIn(0f, 0.6f)
+        readerDim = safe
+        prefs?.edit()?.putFloat(KEY_READER_DIM, safe)?.apply()
+    }
+
+    fun setReaderAutoSpeed(value: Int) {
+        val safe = value.coerceIn(1, 10)
+        readerAutoSpeed = safe
+        prefs?.edit()?.putInt(KEY_READER_AUTO_SPEED, safe)?.apply()
+    }
+
+    /** Last read page (1-based) for a source-specific work. */
+    fun readerProgress(key: String): Int {
+        return prefs?.getInt(KEY_READER_PROGRESS_PREFIX + key, 1) ?: 1
+    }
+
+    fun setReaderProgress(key: String, page: Int) {
+        prefs?.edit()?.putInt(KEY_READER_PROGRESS_PREFIX + key, page.coerceAtLeast(1))?.apply()
     }
 }

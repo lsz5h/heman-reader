@@ -22,7 +22,12 @@ sealed interface NativeReaderState {
     data object Closed : NativeReaderState
     data object Loading : NativeReaderState
     /** Shared reader model for every comic/manga source (JM, Pixiv manga). */
-    data class Manga(val title: String, val pages: List<MangaPage>) : NativeReaderState
+    data class Manga(
+        val title: String,
+        val pages: List<MangaPage>,
+        /** Stable key for saved reading progress, e.g. jm:123456 or pixiv:987654. */
+        val progressKey: String,
+    ) : NativeReaderState
     /** Pixiv single illustrations / multi-page illustrations keep the gallery-style viewer. */
     data class Illustration(val title: String, val urls: List<String>) : NativeReaderState
     data class Error(val message: String) : NativeReaderState
@@ -85,6 +90,7 @@ class NativeDetailViewModel @Inject constructor() : ViewModel() {
                                     jmScrambleId = data.scrambleId,
                                 )
                             },
+                            progressKey = "jm:${item.id}",
                         )
                     } catch (e: CancellationException) {
                         throw e
@@ -103,6 +109,7 @@ class NativeDetailViewModel @Inject constructor() : ViewModel() {
                             pages = current.detail.pageUrls.mapIndexed { index, url ->
                                 MangaPage(page = index + 1, url = url)
                             },
+                            progressKey = "pixiv:${item.id}",
                         )
                     } else {
                         NativeReaderState.Illustration(current.detail.title, current.detail.pageUrls)

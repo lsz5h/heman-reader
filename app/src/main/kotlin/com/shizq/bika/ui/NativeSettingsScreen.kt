@@ -278,7 +278,7 @@ fun NativeSettingsCenter(
                 onClick = onOpenPixivSettings,
             )
 
-            SettingsSection("关于", "v0.6.0-alpha 公开版")
+            SettingsSection("关于", "v0.7.0-alpha 公开版")
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -491,7 +491,7 @@ fun NativeRoutingCenter(
 }
 
 /**
- * v0.6.0-alpha in-app statement. Keep this readable outside the source repo:
+ * v0.7.0-alpha in-app statement. Keep this readable outside the source repo:
  * the APK itself should tell people what the project is (and is not).
  */
 @Composable
@@ -661,7 +661,7 @@ fun AboutLegalScreen(onBack: () -> Unit) {
                 onClick = { uriHandler.openUri("https://github.com/lsz5h/sanyuanse") },
             )
 
-            SettingsSection("版本与许可", "Sanyuanse v0.6.0-alpha")
+            SettingsSection("版本与许可", "Sanyuanse v0.7.0-alpha")
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -669,7 +669,7 @@ fun AboutLegalScreen(onBack: () -> Unit) {
             ) {
                 Column(modifier = Modifier.padding(15.dp)) {
                     Text(
-                        "Sanyuanse v0.6.0-alpha · 2026\n原生宿主：BIKA v1.11.28\nPixiv Web 客户端：Pixiv Viewer（web 包 1.25.5 / 参考提交 3ec50be7）\nJM：本地准备的 JMComic3 2.0.26 Web bundle",
+                        "Sanyuanse v0.7.0-alpha · 2026\n原生宿主：BIKA v1.11.28\nPixiv Web 客户端：Pixiv Viewer（web 包 1.25.5 / 参考提交 3ec50be7）\nJM：本地准备的 JMComic3 2.0.26 Web bundle",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

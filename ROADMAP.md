@@ -1,6 +1,6 @@
 # Roadmap
 
-Status reflects the `v0.6.0-alpha` source snapshot. Items are ordered by user value and dependency, not by promised dates.
+Status reflects the `v0.7.0-alpha` source snapshot. Items are ordered by user value and dependency, not by promised dates.
 
 ## P0 — finish the “one app” foundation
 
