@@ -95,7 +95,7 @@ private val JmAccent = ComposeColor(0xFFFF8A3D)
 private val PixivAccent = ComposeColor(0xFF0E9BF0)
 
 /**
- * 三原色 v0.8.0-alpha 的根界面。
+ * 三原色 v0.9.0-alpha 的根界面。
  *
  * - 哔咔 Tab 仍是原封不动的 BIKA Compose 界面，导航栈保存在 [AppState] 中跨 Tab 保留。
  * - JM / Pixiv 各自只创建一个 WebView，放在 [webViews] 里跨 Tab 复用；切走只脱离父容器并
@@ -922,7 +922,7 @@ private fun MineScreen(isBikaLoggedIn: Boolean, onOpenSettings: () -> Unit, onOp
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(22.dp))
-            SectionTitle("关于", "v0.8.0-alpha 公开版")
+            SectionTitle("关于", "v0.9.0-alpha 公开版")
             Spacer(Modifier.height(10.dp))
             Surface(
                 modifier = Modifier
@@ -946,7 +946,7 @@ private fun MineScreen(isBikaLoggedIn: Boolean, onOpenSettings: () -> Unit, onOp
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "v0.8.0-alpha · 个人爱好 · 非官方 · DeepSeek 人机协作 · 点击查看声明与来源",
+                        "v0.9.0-alpha · 个人爱好 · 非官方 · DeepSeek 人机协作 · 点击查看声明与来源",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

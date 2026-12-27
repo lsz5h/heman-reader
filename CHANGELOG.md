@@ -4,6 +4,13 @@
 
 This is an early source repository. Versions before `v0.4.2-alpha` were developed locally and are recorded here for context; the public source snapshot starts at `v0.5.0-alpha`.
 
+## v0.9.0-alpha — 2026-12-27 (original pure-tricolor branding + first clean public developer-preview APK)
+
+- Replaced every launcher/splash source-logo composition with an original **pure tricolor** design: rounded square, red/yellow/blue 120° clock sectors and cream separators only. Regenerated adaptive background/foreground, legacy mdpi–xxxhdpi icons, round icons, splash vector, docs icon and Social preview artwork.
+- Replaced the three in-app upstream source logos with original abstract badges drawn for this project (heart on pink / bookmark on orange / eye on blue). Brand names remain for interoperability; upstream logo artwork is no longer bundled by the public source build.
+- `versionCode` 79 → 80; in-app version label v0.9.0-alpha. Added `x86_64` ABI split in the same public source so the clean build can also run in the headless NAS emulator.
+- Introduced a separate Sanyuanse release signing key (not the local development key); its private key/passphrase backup remains outside Git. The public preview is built from the clean public source, contains **no JMComic3/Pixiv Viewer web bundles**, and is published as a developer preview only. Installing it alongside earlier locally signed developer builds requires uninstalling those builds because their signatures differ.
+
 ## v0.8.0-alpha — 2026-12-27 (truly unified shell: tabs, Bika detail, native content preferences; compiled + NAS emulator smoke test passed, physical-device verification pending)
 
 - **Search results redesigned for a manga-app feel:** each source now appears behind one of three equal horizontal category tabs (哔咔 / JMComic3 / Pixiv), with independent loading, error and total-count state. Results for the selected source use an adaptive poster grid instead of vertically stacking three long sections. The source selector stays visible while scrolling; slow sources no longer bury Pixiv below Bika/JM.

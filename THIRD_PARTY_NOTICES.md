@@ -37,9 +37,13 @@ Sanyuanse is an unofficial, non-commercial personal hobby project made by a stud
 - Community third-party JM clients such as [niuhuan/jenny](https://github.com/niuhuan/jenny) and [niuhuan/jasmine](https://github.com/niuhuan/jasmine) are listed in [docs/SOURCES.md](docs/SOURCES.md) for ecosystem context only; their code was not used as a source for Sanyuanse.
 - Users are responsible for the legal right to obtain, modify and use any JMComic3 material. Nothing in this repository grants rights to third-party proprietary material.
 
-## Launcher icon
+## Launcher icon and in-app badges (v0.9.0-alpha)
 
-The Sanyuanse icon is a new composition (red/yellow/blue radial thirds) created for this project. It uses the publicly distributed Bika (`ic_bika.webp`), JM (`logo512.png`) and Pixiv Viewer (`img/icons/512.png`) logo artwork to identify the content sources. Those logos and names remain the property of their respective owners; no endorsement is implied. Replace them with neutral artwork if you plan to redistribute the icon under a different policy.
+The v0.9 Sanyuanse launcher icon is an **original pure tricolor design**: a rounded square split into red, yellow and blue clock-like thirds with thin cream separators. It contains **no source-company logo artwork and no text**. The adaptive background, legacy/round launcher icons, splash vector and documentation/social-preview artwork were regenerated from this design.
+
+The in-app source markers formerly copied from upstream (`ic_bika.webp`, `ic_source_jm.png`, `ic_source_pixiv.png`) were replaced by original abstract glyphs drawn for this project: a white heart on pink, a white bookmark on orange and a white eye on blue. They are not the official logos of Bika, JMComic3 or Pixiv. Source names are used only for truthful interoperability/source identification. All names and trademarks remain with their respective owners; no affiliation or endorsement is implied.
+
+The clean public developer-preview APK is built from this source without any third-party web bundle or upstream launcher icon artwork.
 
 ## Libraries
 
