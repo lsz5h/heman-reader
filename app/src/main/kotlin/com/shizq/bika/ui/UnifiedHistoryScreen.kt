@@ -104,7 +104,7 @@ fun UnifiedHistoryScreen(
                         fontWeight = FontWeight.Black,
                     )
                     Text(
-                        text = "三源统一 · 仅保存在本机 · ${entries.size} 条",
+                        text = "仅保存在本机 · ${entries.size} 条",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -140,13 +140,6 @@ fun UnifiedHistoryScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "打开任意来源的作品详情，或用原生阅读器翻页后，会按最近观看时间自动出现在这里。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
                 }
             } else {
                 LazyColumn(
@@ -154,28 +147,6 @@ fun UnifiedHistoryScreen(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    item(key = "history-tip") {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                        ) {
-                            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp)) {
-                                Text(
-                                    text = "看到哪，下次接着看",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
-                                Spacer(Modifier.height(3.dp))
-                                Text(
-                                    text = "点一条记录回到统一详情；有进度的作品会显示看到哪一话、哪一页，再点「继续阅读」即可回到上次位置。",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
-                                )
-                            }
-                        }
-                    }
                     items(entries, key = { it.workKey }) { entry ->
                         HistoryRow(
                             entry = entry,
@@ -196,7 +167,7 @@ fun UnifiedHistoryScreen(
             onDismissRequest = { showClearDialog = false },
             title = { Text("清空观看历史？") },
             text = {
-                Text("会删除本机全部 ${entries.size} 条观看记录；不会退出账号，也不会删除各来源的收藏。已保存的阅读位置仍保留在阅读器设置里。")
+                Text("只清空本机 ${entries.size} 条观看记录，不影响账号、收藏和阅读进度。")
             },
             confirmButton = {
                 TextButton(onClick = {

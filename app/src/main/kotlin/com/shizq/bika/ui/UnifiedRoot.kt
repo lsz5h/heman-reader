@@ -96,7 +96,7 @@ private val JmAccent = ComposeColor(0xFFFF8A3D)
 private val PixivAccent = ComposeColor(0xFF0E9BF0)
 
 /**
- * 三原色 v0.11.0-alpha 的根界面。
+ * 三原色 v0.11.1-alpha 的根界面。
  *
  * - 哔咔 Tab 仍是原封不动的 BIKA Compose 界面，导航栈保存在 [AppState] 中跨 Tab 保留。
  * - JM / Pixiv 各自只创建一个 WebView，放在 [webViews] 里跨 Tab 复用；切走只脱离父容器并
@@ -399,17 +399,17 @@ private fun UnifiedBottomBar(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        shape = RoundedCornerShape(30.dp),
+            .padding(horizontal = 12.dp, vertical = 3.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 3.dp,
-        shadowElevation = 12.dp,
+        shadowElevation = 6.dp,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(68.dp)
-                .padding(horizontal = 6.dp),
+                .height(50.dp)
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             DockItem("首页", null, Icons.Filled.Home, MaterialTheme.colorScheme.primary, selectedTab == TAB_HOME) { onSelect(TAB_HOME) }
@@ -428,7 +428,7 @@ private fun androidx.compose.foundation.layout.RowScope.DockItem(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(17.dp)
     Column(
         modifier = Modifier
             .weight(1f)
@@ -436,29 +436,29 @@ private fun androidx.compose.foundation.layout.RowScope.DockItem(
             .clip(shape)
             .background(if (selected) accent.copy(alpha = 0.14f) else ComposeColor.Transparent)
             .clickable(onClick = onClick)
-            .padding(vertical = 6.dp),
+            .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(modifier = Modifier.height(30.dp).width(44.dp), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.height(24.dp).width(40.dp), contentAlignment = Alignment.Center) {
             when {
                 iconRes != null -> Image(
                     painter = painterResource(iconRes),
                     contentDescription = label,
                     modifier = Modifier
-                        .size(27.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .size(22.dp)
+                        .clip(RoundedCornerShape(7.dp))
                         .graphicsLayer { alpha = if (selected) 1f else 0.55f },
                 )
                 else -> Icon(
                     imageVector = navIcon ?: Icons.Filled.Person,
                     contentDescription = label,
                     tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.66f),
-                    modifier = Modifier.size(27.dp),
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(1.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
@@ -706,11 +706,11 @@ private fun SourcesHubScreen(
             shape = RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp),
             color = MaterialTheme.colorScheme.primaryContainer,
         ) {
-            Column(modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 24.dp)) {
+            Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(40.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(MaterialTheme.colorScheme.primary),
                         contentAlignment = Alignment.Center,
@@ -722,7 +722,7 @@ private fun SourcesHubScreen(
                             color = MaterialTheme.colorScheme.onPrimary,
                         )
                     }
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(10.dp))
                     Column {
                         Text(
                             text = "三原色",
@@ -732,29 +732,16 @@ private fun SourcesHubScreen(
                         )
                         Text(
                             text = "BIKA · JMComic3 · Pixiv Viewer",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
                         )
                     }
                 }
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = "把喜欢的故事，收进同一个书架。",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "三个独立账号与方法，一套干净入口。点开来源即可继续。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
-                )
             }
         }
 
-        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-            Spacer(Modifier.height(20.dp))
+        Column(modifier = Modifier.padding(horizontal = 12.dp)) {
+            Spacer(Modifier.height(10.dp))
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -765,7 +752,7 @@ private fun SourcesHubScreen(
                 tonalElevation = 1.dp,
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
@@ -781,44 +768,38 @@ private fun SourcesHubScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
-                    Text(
-                        text = "统一搜索 →",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
                 }
             }
-            Spacer(Modifier.height(18.dp))
-            SectionTitle("内容来源", "三个源 · 各自登录")
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
+            SectionTitle("内容来源", "独立账号")
+            Spacer(Modifier.height(8.dp))
             SourceCard(
                 title = "哔咔 BIKA",
-                description = if (isBikaLoggedIn) "已登录 · 原生完整功能" else "未登录 · 原生完整功能，登录后解锁内容",
+                description = if (isBikaLoggedIn) "已登录" else "未登录",
                 tag = "原生",
                 iconRes = R.drawable.ic_bika,
                 accent = BikaAccent,
                 onClick = { onOpenSource(BIKA_SOURCE_TAB) },
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             SourceCard(
                 title = "JMComic3",
-                description = "已去启动更新与广告 · 独立账号与浏览记录",
+                description = "独立账号",
                 tag = "Web",
                 iconRes = R.drawable.ic_source_jm,
                 accent = JmAccent,
                 onClick = { onOpenSource(JM_SOURCE_TAB) },
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             SourceCard(
                 title = "Pixiv Viewer",
-                description = "插画 / 漫画 / 小说 / 动图 · 独立账号与配置",
+                description = "独立账号",
                 tag = "Web",
                 iconRes = R.drawable.ic_source_pixiv,
                 accent = PixivAccent,
                 onClick = { onOpenSource(PIXIV_SOURCE_TAB) },
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
         }
     }
 }
@@ -879,8 +860,7 @@ private fun MineScreen(
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                         Text(
-                            if (isBikaLoggedIn) "哔咔已登录 · 各来源账号保持独立"
-                            else "哔咔未登录 · 各来源账号保持独立",
+                            if (isBikaLoggedIn) "哔咔已登录" else "哔咔未登录",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
                         )
@@ -909,7 +889,7 @@ private fun MineScreen(
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                "线路分流 · 搜索显示 · 作品偏好",
+                "线路 · 更新 · 存储 · 偏好",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -925,7 +905,7 @@ private fun MineScreen(
         }
         Column(modifier = Modifier.padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(22.dp))
-            SectionTitle("我的空间", "统一资料库 · 本机保存")
+            SectionTitle("我的空间", "本机")
             Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -948,13 +928,7 @@ private fun MineScreen(
                     onClick = onOpenSettings,
                 )
             }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "观看历史已统一记录在三原色本机，详情与阅读进度自动更新，点历史即可回到上次阅读；收藏、下载仍由各来源管理。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(18.dp))
             SectionTitle("关于", "$SANYUANSE_VERSION 公开版")
             Spacer(Modifier.height(10.dp))
             Surface(
@@ -979,18 +953,12 @@ private fun MineScreen(
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "$SANYUANSE_VERSION · 个人爱好 · 非官方 · DeepSeek 人机协作 · 点击查看声明与来源",
+                        "$SANYUANSE_VERSION · 非官方 · DeepSeek 人机协作 · 点击查看声明与来源",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "功能入口：首页 / 搜索 / 我的。哔咔、JM、Pixiv 都是来源。本项目为个人非商业爱好项目，不代表任何官方立场。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
@@ -1036,20 +1004,20 @@ private fun SourceCard(
         shadowElevation = 2.dp,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            modifier = Modifier.fillMaxWidth().padding(11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(54.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .background(accent.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Image(
                     painter = painterResource(iconRes),
                     contentDescription = title,
-                    modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)),
+                    modifier = Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)),
                 )
             }
             Spacer(Modifier.width(12.dp))

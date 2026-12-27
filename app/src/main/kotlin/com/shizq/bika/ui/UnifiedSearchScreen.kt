@@ -110,20 +110,7 @@ fun UnifiedSearchScreen(
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding(),
     ) {
-        Column(modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp)) {
-            Text(
-                text = "搜索",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Black,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = "三个来源同时搜，按分类横向切换结果",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(14.dp))
+        Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp)) {
             OutlinedTextField(
                 value = state.query,
                 onValueChange = viewModel::onQueryChange,
@@ -138,7 +125,7 @@ fun UnifiedSearchScreen(
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(18.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -148,7 +135,7 @@ fun UnifiedSearchScreen(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { viewModel.submit() }),
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(2.dp))
         }
 
         if (state.searchedQuery == null) {
@@ -167,7 +154,6 @@ fun UnifiedSearchScreen(
                 onOpenResult = onOpenResult,
                 onOpenBika = onOpenBika,
                 onOpenWebSearch = onOpenWebSearch,
-                onRetryAll = viewModel::retry,
                 onRetrySource = viewModel::retrySource,
                 onLoadMore = viewModel::loadMore,
             )
@@ -185,132 +171,61 @@ private fun SearchIntro(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.primaryContainer,
-        ) {
-            Column(modifier = Modifier.padding(18.dp)) {
+        if (recentSearches.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    text = "同一个关键词，三份答案",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    "最近搜索",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "哔咔、JMComic3 和 Pixiv 会同时搜索，结果按来源标签横向切换；每个来源独立显示加载、数量或错误，慢的来源不会压住其他结果。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
-                )
+                TextButton(onClick = onClearHistory) {
+                    Text("清空", style = MaterialTheme.typography.labelMedium)
+                }
             }
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                recentSearches.take(12).forEach { recent ->
+                    SearchSuggestionChip(recent, onClick = { onPickHistory(recent) })
+                }
+            }
+            Spacer(Modifier.height(8.dp))
         }
-        Spacer(Modifier.height(14.dp))
-        Text(
-            "试试这些关键词",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        Spacer(Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             listOf("原神", "初音ミク", "蔚蓝档案", "Fate", "葬送的芙莉莲", "韩漫", "同人").forEach { keyword ->
-                Surface(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onPickHistory(keyword) },
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ) {
-                    Text(
-                        keyword,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-                        maxLines = 1,
-                    )
-                }
+                SearchSuggestionChip(keyword, onClick = { onPickHistory(keyword) })
             }
         }
-        if (recentSearches.isNotEmpty()) {
-            Spacer(Modifier.height(14.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    "最近搜索",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                TextButton(onClick = onClearHistory) { Text("清空历史") }
-            }
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-            ) {
-                Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                    recentSearches.take(8).forEach { recent ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onPickHistory(recent) }
-                                .padding(horizontal = 14.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Search,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                recent,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                "再次搜索",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    "怎么用",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "在顶部输入漫画名、插画关键词或作者名，按键盘上的搜索键即可。三个来源并发搜索，用上方横向标签切换查看；点任意结果会进入同一个原生详情页模板，返回仍回到这里的搜索结果。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+    }
+}
+
+@Composable
+private fun SearchSuggestionChip(text: String, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .clip(RoundedCornerShape(11.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(11.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            maxLines = 1,
+        )
     }
 }
 
@@ -324,76 +239,35 @@ private fun SearchResults(
     onOpenResult: (UnifiedSearchItem) -> Unit,
     onOpenBika: () -> Unit,
     onOpenWebSearch: (UnifiedSource, String) -> Unit,
-    onRetryAll: () -> Unit,
     onRetrySource: (UnifiedSource) -> Unit,
     onLoadMore: (UnifiedSource) -> Unit,
 ) {
     val sourceState = stateOf(state, selectedSource)
     val style = styleOf(selectedSource)
     Column(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "“${state.searchedQuery ?: query}”",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = when {
-                            sourceState.loading -> "${style.label} 正在搜索…"
-                            sourceState.error != null -> "${style.label} · 暂时不可用"
-                            sourceState.totalKnown && sourceState.total > 0 ->
-                                "${style.label} · 找到 ${sourceState.total} 个作品，已载入 ${sourceState.items.size} 个"
-                            sourceState.items.isNotEmpty() ->
-                                "${style.label} · 已载入 ${sourceState.items.size} 个作品" +
-                                    if (sourceState.hasMore) " · 还有更多" else ""
-                            else -> "${style.label} · 找到 ${sourceState.total} 个作品"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (!sourceState.loading) {
-                    TextButton(onClick = {
-                        if (sourceState.error != null) onRetrySource(selectedSource) else onRetryAll()
-                    }) {
-                        Text(if (sourceState.error != null) "重试此源" else "全部重试")
-                    }
-                }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            UnifiedSource.entries.forEach { source ->
+                SourceResultTab(
+                    source = source,
+                    state = stateOf(state, source),
+                    selected = source == selectedSource,
+                    onClick = { onSelectSource(source) },
+                    modifier = Modifier.weight(1f),
+                )
             }
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                UnifiedSource.entries.forEach { source ->
-                    SourceResultTab(
-                        source = source,
-                        state = stateOf(state, source),
-                        selected = source == selectedSource,
-                        onClick = { onSelectSource(source) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
         }
         when {
             sourceState.loading -> Box(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp),
             ) {
                 SourceLoadingRow(style)
             }
             sourceState.error != null -> Box(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp),
             ) {
                 SourceErrorCard(
                     style = style,
@@ -406,7 +280,7 @@ private fun SearchResults(
                 )
             }
             sourceState.items.isEmpty() && !sourceState.hasMore -> Box(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp),
             ) {
                 SourceEmptyRow(style)
             }
@@ -438,12 +312,12 @@ private fun SearchResults(
                     }
                 }
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 152.dp),
+                    columns = GridCells.Adaptive(minSize = 148.dp),
                     state = gridState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(items = sourceState.items, key = { "${selectedSource.name}-${it.id}" }) { item ->
                         UnifiedResultCard(item = item, onClick = { onOpenResult(item) })
@@ -498,9 +372,9 @@ private fun SearchLoadMoreFooter(
             state.hasMore -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     if (state.totalKnown) {
-                        "已载入 ${state.items.size} / ${state.total} 条，继续下滑会自动加载下一段"
+                        "已载入 ${state.items.size} / ${state.total} · 下滑自动续载"
                     } else {
-                        "已载入 ${state.items.size} 条，还有更多结果"
+                        "已载入 ${state.items.size} 条 · 下滑自动续载"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -529,34 +403,33 @@ private fun SourceResultTab(
     val style = styleOf(source)
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(14.dp),
         color = if (selected) style.accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerLow,
         border = if (selected) BorderStroke(1.5.dp, style.accent) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
         tonalElevation = if (selected) 1.dp else 0.dp,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 9.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
             Image(
                 painter = painterResource(style.iconRes),
                 contentDescription = style.label,
-                modifier = Modifier.size(21.dp).clip(RoundedCornerShape(6.dp)),
+                modifier = Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)),
             )
-            Spacer(Modifier.width(5.dp))
+            Spacer(Modifier.width(4.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     style.label,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(1.dp))
                 Text(
                     text = when {
                         state.loading -> "搜索中…"
@@ -585,13 +458,13 @@ private fun SourceLoadingRow(style: SearchSourceStyle) {
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = style.accent)
             Spacer(Modifier.width(10.dp))
             Text(
-                "正在获取 ${style.label} 的原生搜索结果…",
+                "正在搜索 ${style.label}…",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -607,7 +480,7 @@ private fun SourceEmptyRow(style: SearchSourceStyle) {
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Text(
-            "没有在 ${style.label} 找到匹配的作品，可以换个关键词。",
+            "${style.label} 没有找到结果，换个关键词试试。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(14.dp),
@@ -662,18 +535,18 @@ private fun UnifiedResultCard(item: UnifiedSearchItem, onClick: () -> Unit) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 1.dp,
     ) {
-        Column(modifier = Modifier.padding(8.dp)) {
+        Column(modifier = Modifier.padding(6.dp)) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(0.74f)
-                    .clip(RoundedCornerShape(14.dp))
+                    .aspectRatio(0.70f)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(style.accent.copy(alpha = 0.15f)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -704,7 +577,7 @@ private fun UnifiedResultCard(item: UnifiedSearchItem, onClick: () -> Unit) {
                     )
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = item.title,
                 style = MaterialTheme.typography.bodyMedium,
@@ -712,7 +585,7 @@ private fun UnifiedResultCard(item: UnifiedSearchItem, onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.heightIn(min = 40.dp),
+                modifier = Modifier.heightIn(min = 38.dp),
             )
             Spacer(Modifier.height(3.dp))
             Text(
@@ -724,7 +597,7 @@ private fun UnifiedResultCard(item: UnifiedSearchItem, onClick: () -> Unit) {
             )
             val secondary = item.category ?: item.mediaKind
             if (!secondary.isNullOrBlank()) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
                 Surface(shape = RoundedCornerShape(8.dp), color = style.accent.copy(alpha = 0.12f)) {
                     Text(
                         secondary,

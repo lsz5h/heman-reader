@@ -184,14 +184,7 @@ fun NativeSettingsCenter(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
         ) {
-            Text(
-                "一个入口，管理三源线路、作品偏好与原生阅读显示。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
-            )
-
-            SettingsSection("线路与分流", "三源统一入口")
+            SettingsSection("线路与分流")
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -223,27 +216,10 @@ fun NativeSettingsCenter(
                 }
             }
 
-            SettingsSection("搜索与显示", "原生设置")
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text("搜索结果改为分段加载", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        "不再把每个来源截断到 30 条。每个来源先载入第一批；继续下滑接近底部会自动取下一段，也可以点列表底部的『加载更多』。已载入的卡片会保留，某一段失败时可单独重试。三个来源各自翻页、互不阻塞。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            SettingsSection("存储与缓存", "清理空间")
+            SettingsSection("存储与缓存")
             SettingsActionCard(
                 title = "清理缓存与离线内容",
-                subtitle = "查看并清空图片缓存（Coil），查看离线漫画占用并删除已下载内容。沿用 Bika 原生的存储管理实现。",
+                subtitle = "图片缓存 · 离线漫画",
                 badge = "BIKA",
                 badgeColor = Color(0xFFE9548A),
                 onClick = onOpenStorage,
@@ -276,16 +252,10 @@ fun NativeSettingsCenter(
             Spacer(Modifier.height(8.dp))
             SettingsActionCard(
                 title = "关于与开源声明",
-                subtitle = "个人爱好项目、制作基础、DeepSeek 协作、第三方许可与内容提示；查看全部来源链接。",
+                subtitle = "制作基础、第三方许可与来源链接",
                 badge = "必读",
                 badgeColor = MaterialTheme.colorScheme.primary,
                 onClick = onOpenAbout,
-            )
-            Spacer(Modifier.height(14.dp))
-            Text(
-                "说明：这里只保留会影响统一应用内容与阅读的设置。三源原应用的主题、字体、动画等外观项目不再搬入；来源账号登录与专属下载/评论功能仍在各来源自身入口中。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(26.dp))
         }
@@ -329,12 +299,6 @@ private fun NativeContentPreferences(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
-            Text(
-                "被屏蔽标签的作品不会出现在统一搜索的哔咔分类里。这里编辑的是 BIKA 自己的标签屏蔽列表，不需要再去原设置页。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(10.dp))
             if (blockedTags.isEmpty()) {
                 Text(
                     "还没有屏蔽标签",
@@ -407,12 +371,6 @@ private fun NativeContentPreferences(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
-            Text(
-                "控制哪些作品出现在原生 Pixiv 搜索与已打开的 Pixiv Viewer 网页中；设置会同步到 Viewer 自己的偏好键。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(4.dp))
             PreferenceSwitchRow(
                 title = "R-18 作品显示",
                 subtitle = "默认关闭；包含裸露内容或性描写，开启前会再次确认年龄。",
@@ -488,11 +446,6 @@ private fun NativeContentPreferences(
                     onPixivPrefsChanged()
                 }) { Text("保存画师") }
             }
-            Text(
-                "这些是内容偏好，不是外观设置：下次搜索立即生效；已经打开过的 Pixiv 来源页会自动刷新以应用同一组过滤规则。",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 
@@ -680,26 +633,19 @@ fun NativeRoutingCenter(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
         ) {
-            Text(
-                "三个来源的线路在这里统一选择。切换后原生搜索立即使用；已打开的源 WebView 也会同步并刷新。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-
             SettingsSection("哔咔 BIKA", "DNS 直连与分流")
             Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text("原生 DNS 分流优化", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        "哔咔的直连 IP、延迟测试和最佳线路由它自己的原生 DNS 设置管理。点下方按钮进入『获取并测速』，可以逐个查看直连 IP 延迟并应用最低延迟线路。",
+                        "直连 IP 测速，应用最低延迟线路。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(6.dp))
                     TextButton(onClick = onOpenBikaDns, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp)) {
-                        Text("打开哔咔 DNS 直连与分流 →", color = bikaAccent)
+                        Text("哔咔 DNS 测速与分流 →", color = bikaAccent)
                     }
                 }
             }
@@ -816,7 +762,7 @@ fun NativeRoutingCenter(
             }
             Spacer(Modifier.height(12.dp))
             Text(
-                "测速说明：点『测试全部线路延迟』会并发向每条候选线路发送一次真实搜索请求，显示端到端单次延迟（含 TLS 与结果解析，单条超时上限约 14 秒）。结果仅供参考，不会自动切换线路；可手动点选一条线路后生效。\n\n备注：Pixiv 的图片代理节点（例如 i.pixiv.re）目前沿用 Viewer 默认值；这里管理的是 API 节点。JM 切换线路后如果登录态失效，需要回 JM 源重新登录。",
+                "测速为单次真实搜索延迟（含 TLS 与解析），结果仅供参考，不会自动切换；手动点选线路后生效。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -826,7 +772,7 @@ fun NativeRoutingCenter(
 }
 
 /**
- * v0.11.0-alpha in-app statement. Keep this readable outside the source repo:
+ * v0.11.1-alpha in-app statement. Keep this readable outside the source repo:
  * the APK itself should tell people what the project is (and is not).
  */
 @Composable

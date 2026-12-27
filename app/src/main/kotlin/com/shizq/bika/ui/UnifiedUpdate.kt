@@ -44,7 +44,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /** User-visible Sanyuanse version; the upstream versionName stays 1.11.28 for package compatibility. */
-const val SANYUANSE_VERSION = "v0.11.0-alpha"
+const val SANYUANSE_VERSION = "v0.11.1-alpha"
 
 const val SANYUANSE_GITHUB_RELEASES_URL = "https://github.com/lsz5h/sanyuanse/releases"
 
@@ -243,7 +243,7 @@ fun UnifiedUpdateCard() {
             if (result == null && error == null && !checking) {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "只读取公开的 GitHub Release 列表，不需要登录。发现新版本后会给出发布页和匹配本机 ABI 的 APK 直链，由你确认后到浏览器下载；不会静默安装。",
+                    "从 GitHub Releases 检查新版本；由你在浏览器确认下载，不会自动安装。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -318,7 +318,7 @@ fun UnifiedUpdateCard() {
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "GitHub 上最高的 Release 是 ${latest.tag}。本机版本不比它旧。",
+                        "GitHub 最新：${latest.tag}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
