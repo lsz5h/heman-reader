@@ -23,8 +23,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -41,8 +43,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,6 +58,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -163,6 +169,7 @@ fun UnifiedSearchScreen(
                 onOpenWebSearch = onOpenWebSearch,
                 onRetryAll = viewModel::retry,
                 onRetrySource = viewModel::retrySource,
+                onLoadMore = viewModel::loadMore,
             )
         }
     }
@@ -319,6 +326,7 @@ private fun SearchResults(
     onOpenWebSearch: (UnifiedSource, String) -> Unit,
     onRetryAll: () -> Unit,
     onRetrySource: (UnifiedSource) -> Unit,
+    onLoadMore: (UnifiedSource) -> Unit,
 ) {
     val sourceState = stateOf(state, selectedSource)
     val style = styleOf(selectedSource)
@@ -341,6 +349,11 @@ private fun SearchResults(
                         text = when {
                             sourceState.loading -> "${style.label} 正在搜索…"
                             sourceState.error != null -> "${style.label} · 暂时不可用"
+                            sourceState.totalKnown && sourceState.total > 0 ->
+                                "${style.label} · 找到 ${sourceState.total} 个作品，已载入 ${sourceState.items.size} 个"
+                            sourceState.items.isNotEmpty() ->
+                                "${style.label} · 已载入 ${sourceState.items.size} 个作品" +
+                                    if (sourceState.hasMore) " · 还有更多" else ""
                             else -> "${style.label} · 找到 ${sourceState.total} 个作品"
                         },
                         style = MaterialTheme.typography.bodySmall,
@@ -392,22 +405,115 @@ private fun SearchResults(
                     onOpenWebSearch = { onOpenWebSearch(selectedSource, state.searchedQuery ?: query) },
                 )
             }
-            sourceState.items.isEmpty() -> Box(
+            sourceState.items.isEmpty() && !sourceState.hasMore -> Box(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
                 SourceEmptyRow(style)
             }
-            else -> LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 152.dp),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                items(items = sourceState.items, key = { "${selectedSource.name}-${it.id}" }) { item ->
-                    UnifiedResultCard(item = item, onClick = { onOpenResult(item) })
+            else -> {
+                val gridState = rememberLazyGridState()
+                LaunchedEffect(selectedSource, state.searchedQuery) {
+                    gridState.scrollToItem(0)
+                }
+                val shouldLoadMore by remember(gridState) {
+                    derivedStateOf {
+                        val info = gridState.layoutInfo
+                        val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+                        info.totalItemsCount > 0 && lastVisible >= info.totalItemsCount - 5
+                    }
+                }
+                LaunchedEffect(
+                    shouldLoadMore,
+                    selectedSource,
+                    state.searchedQuery,
+                    sourceState.loadingMore,
+                    sourceState.hasMore,
+                    sourceState.loadMoreError == null,
+                    sourceState.items.size,
+                ) {
+                    if (shouldLoadMore && sourceState.items.isNotEmpty() && sourceState.hasMore &&
+                        !sourceState.loadingMore && sourceState.loadMoreError == null
+                    ) {
+                        onLoadMore(selectedSource)
+                    }
+                }
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 152.dp),
+                    state = gridState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    items(items = sourceState.items, key = { "${selectedSource.name}-${it.id}" }) { item ->
+                        UnifiedResultCard(item = item, onClick = { onOpenResult(item) })
+                    }
+                    item(
+                        span = { GridItemSpan(maxLineSpan) },
+                        key = "load-more-footer-${selectedSource.name}",
+                    ) {
+                        SearchLoadMoreFooter(
+                            state = sourceState,
+                            style = style,
+                            onLoadMore = { onLoadMore(selectedSource) },
+                        )
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SearchLoadMoreFooter(
+    state: SourceSearchState,
+    style: SearchSourceStyle,
+    onLoadMore: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        when {
+            state.loadingMore -> Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = style.accent)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "正在加载下一段…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            state.loadMoreError != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    "下一段加载失败：${state.loadMoreError}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+                TextButton(onClick = onLoadMore) { Text("重试加载更多") }
+            }
+            state.hasMore -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    if (state.totalKnown) {
+                        "已载入 ${state.items.size} / ${state.total} 条，继续下滑会自动加载下一段"
+                    } else {
+                        "已载入 ${state.items.size} 条，还有更多结果"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(onClick = onLoadMore) {
+                    Text("加载更多", color = style.accent, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            else -> Text(
+                "已加载全部 ${state.items.size} 条结果",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -455,7 +561,9 @@ private fun SourceResultTab(
                     text = when {
                         state.loading -> "搜索中…"
                         state.error != null -> "出错 · 查看"
-                        else -> "${state.total} 条"
+                        state.totalKnown && state.total > 0 -> "${state.total} 条"
+                        state.items.isNotEmpty() -> "${state.items.size} 条"
+                        else -> "0 条"
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = if (state.error != null) MaterialTheme.colorScheme.error

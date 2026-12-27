@@ -75,6 +75,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.shizq.bika.R
+import com.shizq.bika.feature.settings.impl.StorageManagerScreen
 import com.shizq.bika.navigation.ConnectedRoute
 import java.io.FileNotFoundException
 import java.io.InputStream
@@ -95,7 +96,7 @@ private val JmAccent = ComposeColor(0xFFFF8A3D)
 private val PixivAccent = ComposeColor(0xFF0E9BF0)
 
 /**
- * 三原色 v0.10.0-alpha 的根界面。
+ * 三原色 v0.11.0-alpha 的根界面。
  *
  * - 哔咔 Tab 仍是原封不动的 BIKA Compose 界面，导航栈保存在 [AppState] 中跨 Tab 保留。
  * - JM / Pixiv 各自只创建一个 WebView，放在 [webViews] 里跨 Tab 复用；切走只脱离父容器并
@@ -114,7 +115,7 @@ fun UnifiedRoot(
     // v0.4: JM/Pixiv search results open this fully native detail/reader,
     // instead of navigating their WebViews to the original website pages.
     var nativeDetail by remember { mutableStateOf<UnifiedSearchItem?>(null) }
-    // "settings" | "routing" | null — a native overlay above the current tab.
+    // "settings" | "routing" | "storage" | "about" | "history" | null — a native overlay above the current tab.
     var nativeOverlay by remember { mutableStateOf<String?>(null) }
     var aboutFromSettings by remember { mutableStateOf(false) }
     // Bika's detail/reader is already a full native graph. When opened from
@@ -229,6 +230,7 @@ fun UnifiedRoot(
             BackHandler(enabled = detailItem == null && overlay != null) {
                 nativeOverlay = when (overlay) {
                     "routing" -> "settings"
+                    "storage" -> "settings"
                     "about" -> if (aboutFromSettings) "settings" else null
                     else -> null
                 }
@@ -248,6 +250,8 @@ fun UnifiedRoot(
                 )
             } else if (overlay == "about") {
                 AboutLegalScreen(onBack = { nativeOverlay = if (aboutFromSettings) "settings" else null })
+            } else if (overlay == "storage") {
+                StorageManagerScreen(onBackClick = { nativeOverlay = "settings" })
             } else if (overlay == "routing") {
                 NativeRoutingCenter(
                     onBack = { nativeOverlay = "settings" },
@@ -269,6 +273,7 @@ fun UnifiedRoot(
                 NativeSettingsCenter(
                     onBack = { nativeOverlay = null },
                     onOpenRouting = { nativeOverlay = "routing" },
+                    onOpenStorage = { nativeOverlay = "storage" },
                     onPixivPrefsChanged = {
                         webViews["pixiv"]?.evaluateJavascript(
                             pixivLocalStoragePrefsJs() + "location.reload();",
@@ -950,7 +955,7 @@ private fun MineScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(22.dp))
-            SectionTitle("关于", "v0.10.0-alpha 公开版")
+            SectionTitle("关于", "$SANYUANSE_VERSION 公开版")
             Spacer(Modifier.height(10.dp))
             Surface(
                 modifier = Modifier
@@ -974,7 +979,7 @@ private fun MineScreen(
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "v0.10.0-alpha · 个人爱好 · 非官方 · DeepSeek 人机协作 · 点击查看声明与来源",
+                        "$SANYUANSE_VERSION · 个人爱好 · 非官方 · DeepSeek 人机协作 · 点击查看声明与来源",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

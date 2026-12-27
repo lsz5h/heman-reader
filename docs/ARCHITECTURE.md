@@ -57,6 +57,8 @@ Navigation inside a web source is handled first by `WebView.goBack()`; when ther
 
 `UnifiedSearchViewModel` owns three independent `SourceSearchState`s: `bika`, `jm`, `pixiv`. A submitted query starts three coroutines concurrently and publishes each result as soon as it arrives. A stale-response guard compares `state.searchedQuery` with the query captured by each job. Cancelling a search cancels old jobs. Retrying can be per-source or all sources. Search history lives in `UnifiedRouting` SharedPreferences: up to 20 entries, deduplicated case-insensitively, newest first.
 
+Since **v0.11**, results are no longer truncated to a fixed 10/20/30 card cap. Each `SourceSearchState` also carries `hasMore`, `nextPage`, `totalKnown`, `loadingMore` and `loadMoreError`. Page 1 is fetched on submit; `loadMore(source)` fetches only that source's next and appends it, de-duplicating by id. A new query or per-source retry cancels that source's pending load-more job. When a later segment fails, already loaded cards remain and the footer offers retry. `UnifiedSearchScreen` uses a `LazyVerticalGrid` + `derivedStateOf` on the last visible item to auto-load near the end (only when the current list is non-empty), plus a full-span footer with an explicit 「加载更多」 button. Each source pages independently; switching tabs does not refetch. Bika/JM report a real server `total`; Pixiv has no numeric total, so it is shown as loaded-count/“还有更多” instead.
+
 Normalized result model:
 
 ```kotlin
@@ -75,7 +77,7 @@ data class UnifiedSearchItem(
 
 ### Bika adapter
 
-Uses the official `BikaDataSource.advancedSearch(content, categories = emptyList(), sort = MOST_LIKED, page = 1)` from `core:network`; no separate HTTP client is needed and Bika’s own auth/DNS stack applies.
+Uses the official `BikaDataSource.advancedSearch(content, categories = emptyList(), sort = MOST_LIKED, page = page)` from `core:network`; no separate HTTP client is needed and Bika’s own auth/DNS stack applies. The requested page comes from `SourceSearchState.nextPage`; `PageData.nextPageKey(page)` follows Bika’s `pages` field (and stops on an empty page), while blocked-tag filtering is applied to each fetched page. `total` remains the server total before that local filter.
 
 ### JM adapter (`JmSearchClient`)
 
@@ -85,15 +87,15 @@ Derived from the bundled JM web client’s API usage (version 2.0.26):
 2. Requests carry `Tokenparam: <epoch-seconds>,2.0.26` and `Token: md5(seconds + app token)` plus a mobile User-Agent.
 3. Responses contain base64 AES-256-ECB data (strictly speaking: key = hex string of `md5(seconds + response secret)`, encoded UTF-8). Both keys shipped by the web client are tried.
 4. Endpoints used:
-   - `GET search?search_query=…&o=mr&page=1` → search list;
+   - `GET search?search_query=…&o=mr&page=N` → search list (the live API returns up to 80 works per page);
    - `GET album?id=…` → title/authors/tags/description/total_photos;
    - `GET comic_read?id=…` → `scramble_id`, page count and image URLs.
 
-Only page 1 of search is fetched. No credentials are stored by this client. API constants are those of the third-party client and can change when the source app changes.
+Search fetches the requested page and sets `hasMore` from `page × 80 < total` (plus a non-empty page). No credentials are stored by this client. API constants are those of the third-party client and can change when the source app changes. `measureLatency(host)` performs one real signed search on that exact host and returns the end-to-end milliseconds (including TLS, decryption and JSON parse), or `null` on failure/timeout; it is used only by the routing centre's latency test.
 
 ### Pixiv adapter (`PixivSearchClient`)
 
-Uses the same public HibiAPI node family as Pixiv Viewer 1.6 (default `https://api.cocomi.eu.org/api/pixiv`, plus independent fallbacks including `hibi-nx.fly.dev`, `hibi-hn` nodes, etc.). Search calls `GET /search?word=…&page=1&search_target=partial_match_for_tags&sort=date_desc`. Detail calls `GET /illust?id=…` and reads `meta_pages` or `meta_single_page`.
+Uses the same public HibiAPI node family as Pixiv Viewer 1.6 (default `https://api.cocomi.eu.org/api/pixiv`, plus independent fallbacks including `hibi-nx.fly.dev`, `hibi-hn` nodes, etc.). Search calls `GET /search?word=…&page=N&search_target=partial_match_for_tags&sort=date_desc`. Detail calls `GET /illust?id=…` and reads `meta_pages` or `meta_single_page`. Search `hasMore` is derived from the presence of a non-blank `next_url` and a non-empty raw `illusts` array; `totalKnown = false` because HibiAPI gives no grand total. R18/tag/artist filters still run on every fetched page, so a segment can show fewer cards than the API returned. `measureLatency(base)` runs one real search per node for the routing centre test and returns end-to-end milliseconds or `null`.
 
 Image URLs are rewritten from `i.pximg.net` to the viewer's usual `i.pixiv.re` image proxy. The public nodes are third-party services that may rate-limit or disappear. Native clients are not affiliated with Pixiv.
 
@@ -135,17 +137,20 @@ This was checked against a real page offline; it is not a generic image-scrambli
 `UnifiedRouting` is an app-local `SharedPreferences` facade (`unified_native_settings`) holding only unified-shell choices:
 
 - `selectedJmHost` / `selectedPixivBase` (nullable = auto fallback order);
-- `searchResultLimit` (10/20/30; applied when mapping search results);
 - `recentSearches` (newline-separated local history).
 
-`NativeSettingsCenter` is a categorized native hub: routing card, search-result limit control, source-settings entries (Bika native settings route, JM source page, Pixiv `/setting`), about. Bika settings remain fully native inside Bika. JM/Pixiv deep settings are not yet bridged item-by-item.
+`NativeSettingsCenter` is a categorized native hub: routing card, segmented-search info, Bika storage manager entry, source content preferences, the GitHub update card, and about. Bika settings remain fully native inside Bika. JM/Pixiv deep settings are not yet bridged item-by-item. Since v0.11 the `UnifiedRoot` overlay `"storage"` renders Bika's `StorageManagerScreen`; that screen reloads storage info in a `LaunchedEffect` on every entry because the Activity-scoped ViewModel can otherwise retain stale disk numbers from an earlier visit.
 
 `NativeRoutingCenter`:
 
 - JM: loads `availableHosts()` from the native client; selecting one persists it, reorders native requests to try it first, and pushes `localStorage.apiUrl = "https://<host>/"` + reload to an existing JM WebView.
 - Pixiv: lists native client bases; selecting one persists it, reorders native requests, and writes `localStorage.HIBIAPI_BASE` + reload to an existing Pixiv WebView.
 - Bika: entry opens Bika’s native `DnsSettingsRoute` (direct-IP / latency / best line logic already lives there).
-- No live latency probing or automatic fastest selection yet. Auto mode means: try the candidate list in order, falling back on failure.
+- v0.11 latency tests: `测试全部线路延迟` starts concurrent `measureLatency` calls for every JM host or Pixiv node, fills each row with `ms` or `超时 / 不可用`, and shows a fastest-successful hint. Tests send one real search request per line with the client's ~14 s call timeout; they never change the selected route. Auto mode still means try the candidate list in order, falling back on failure; automatic “pick fastest” is not implemented.
+
+## GitHub update checking (v0.11)
+
+`UnifiedUpdate.kt` is a small public-GitHub API client with no login token. `GitHubUpdateChecker.check()` reads `GET https://api.github.com/repos/lsz5h/sanyuanse/releases?per_page=50` as an anonymous request, ignores drafts, parses `vMAJOR.MINOR.PATCH-…` tags with `parseSanyuanVersion`, and chooses the highest semantic version (pre-release suffixes do not affect ordering). It compares that with `SANYUANSE_VERSION` (currently `v0.11.0-alpha`; upstream `versionName` stays `1.11.28` for package/display continuity). When an update exists it selects the asset whose filename ends with `-<Build.SUPPORTED_ABIS first supported>.apk` (or a universal APK). The settings card uses `LocalUriHandler` to open the GitHub release page or that APK URL in the browser — there is no token, no silent download and no installer permission request. Errors are shown inline with retry and an “open GitHub Releases” fallback.
 
 ## Search return path from Bika
 

@@ -1,5 +1,6 @@
 package com.shizq.bika.ui
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -24,11 +25,13 @@ import javax.crypto.spec.SecretKeySpec
 internal data class JmSearchPage(
     val items: List<UnifiedSearchItem>,
     val total: Int,
+    val hasMore: Boolean = false,
 )
 
 internal data class PixivSearchPage(
     val items: List<UnifiedSearchItem>,
     val total: Int,
+    val hasMore: Boolean = false,
 )
 
 data class JmAlbumDetail(
@@ -98,7 +101,7 @@ internal class JmSearchClient(
     @Volatile
     private var hostCache: List<String>? = null
 
-    suspend fun search(query: String): JmSearchPage = withContext(Dispatchers.IO) {
+    suspend fun search(query: String, page: Int = 1): JmSearchPage = withContext(Dispatchers.IO) {
         val hosts = try {
             cachedOrDiscoverHosts()
         } catch (_: Exception) {
@@ -107,12 +110,29 @@ internal class JmSearchClient(
         var lastError: Exception? = null
         for (host in orderedHosts(hosts)) {
             try {
-                return@withContext searchOnHost(host, query)
+                return@withContext searchOnHost(host, query, page)
             } catch (e: Exception) {
                 lastError = e
             }
         }
         throw lastError ?: IOException("JM 搜索服务暂时不可用")
+    }
+
+    /**
+     * Route latency probe used by the routing centre. It performs one real
+     * signed search on the given host (not a cached DNS answer) and returns the
+     * end-to-end milliseconds, or null when the line failed/timed out.
+     */
+    suspend fun measureLatency(host: String): Long? = withContext(Dispatchers.IO) {
+        try {
+            val started = System.nanoTime()
+            searchOnHost(host, "test", 1)
+            ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
     }
 
     suspend fun availableHosts(): List<String> = withContext(Dispatchers.IO) {
@@ -244,12 +264,13 @@ internal class JmSearchClient(
         return String(plain, StandardCharsets.UTF_8)
     }
 
-    private fun searchOnHost(host: String, query: String): JmSearchPage {
+    private fun searchOnHost(host: String, query: String, page: Int = 1): JmSearchPage {
         val time = System.currentTimeMillis() / 1000
         val tokenParam = "$time,$JM_VERSION"
         val token = md5Hex(time.toString() + JM_TOKEN)
         val encoded = URLEncoder.encode(query, StandardCharsets.UTF_8.toString())
-        val url = "https://$host/search?search_query=$encoded&o=mr&page=1"
+        val safePage = page.coerceAtLeast(1)
+        val url = "https://$host/search?search_query=$encoded&o=mr&page=$safePage"
         val request = Request.Builder()
             .url(url)
             .header("Tokenparam", tokenParam)
@@ -286,7 +307,9 @@ internal class JmSearchClient(
             )
         }
         val total = data["total"].asText()?.toIntOrNull() ?: items.size
-        return JmSearchPage(items = items, total = total)
+        // The JM search API currently returns up to 80 works per page.
+        val hasMore = items.isNotEmpty() && safePage.toLong() * JM_SEARCH_PAGE_SIZE < total.toLong()
+        return JmSearchPage(items = items, total = total, hasMore = hasMore)
     }
 
     private fun decryptSearchResponse(encrypted: String, time: Long): String {
@@ -312,6 +335,7 @@ internal class JmSearchClient(
     private companion object {
         const val JM_VERSION = "2.0.26"
         const val JM_TOKEN = "185Hcomic3PAPP7R"
+        const val JM_SEARCH_PAGE_SIZE = 80
         const val MOBILE_UA =
             "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
         val JM_RESPONSE_SECRETS = listOf("185Hcomic3PAPP7R", "18comicAPPContent")
@@ -336,16 +360,29 @@ internal class JmSearchClient(
 internal class PixivSearchClient(
     private val http: OkHttpClient = searchHttpClient(),
 ) {
-    suspend fun search(query: String): PixivSearchPage = withContext(Dispatchers.IO) {
+    suspend fun search(query: String, page: Int = 1): PixivSearchPage = withContext(Dispatchers.IO) {
         var lastError: Exception? = null
         for (base in orderedBases()) {
             try {
-                return@withContext searchOnBase(base, query)
+                return@withContext searchOnBase(base, query, page)
             } catch (e: Exception) {
                 lastError = e
             }
         }
         throw lastError ?: IOException("Pixiv 搜索服务暂时不可用")
+    }
+
+    /** One real search against a single HibiAPI node for the routing latency test. */
+    suspend fun measureLatency(base: String): Long? = withContext(Dispatchers.IO) {
+        try {
+            val started = System.nanoTime()
+            searchOnBase(base, "test", 1)
+            ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun availableBases(): List<String> = BASES
@@ -443,9 +480,10 @@ internal class PixivSearchClient(
             ?.replace("/-/", "/")
     }
 
-    private fun searchOnBase(base: String, query: String): PixivSearchPage {
+    private fun searchOnBase(base: String, query: String, page: Int = 1): PixivSearchPage {
         val encoded = URLEncoder.encode(query, StandardCharsets.UTF_8.toString())
-        val url = "${base.trimEnd('/')}/search?word=$encoded&page=1" +
+        val safePage = page.coerceAtLeast(1)
+        val url = "${base.trimEnd('/')}/search?word=$encoded&page=$safePage" +
             "&search_target=partial_match_for_tags&sort=date_desc"
         val request = Request.Builder()
             .url(url)
@@ -470,6 +508,7 @@ internal class PixivSearchClient(
         }
         val illusts = root["illusts"] as? JsonArray
             ?: throw IOException("Pixiv 返回格式异常")
+        val hasMore = !root["next_url"].asText().isNullOrBlank() && illusts.isNotEmpty()
         val items = illusts.mapNotNull { element ->
             val obj = element as? JsonObject ?: return@mapNotNull null
             val id = obj["id"].asText()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
@@ -505,7 +544,10 @@ internal class PixivSearchClient(
                 tags = tags,
             )
         }.filter(::allowedByPixivPreferences)
-        return PixivSearchPage(items = items, total = items.size)
+        // HibiAPI's public search response has no numeric grand total, only a
+        // next_url cursor. total is therefore the size of this raw segment;
+        // the UI labels Pixiv counts as "已加载" rather than claiming a total.
+        return PixivSearchPage(items = items, total = items.size, hasMore = hasMore)
     }
 
     /**

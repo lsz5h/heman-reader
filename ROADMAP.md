@@ -1,13 +1,14 @@
 # Roadmap
 
-Status reflects the `v0.10.0-alpha` source snapshot. Items are ordered by user value and dependency, not by promised dates.
+Status reflects the `v0.11.0-alpha` source snapshot. Items are ordered by user value and dependency, not by promised dates.
 
 ## P0 — finish the “one app” foundation
 
 - [x] **Unified Bika detail/reading entry from search (v0.8).** Bika search results open the shared `NativeDetailScreen` with a native chapter catalogue and reuse `UnifiedMangaReader`; likes, favourites, comments and downloads stay in Bika's full native source tab.
 - [ ] **Verify host back interception from Bika search results** on gesture/predictive back devices; replace with explicit per-tab back stacks if interception is unreliable.
 - [ ] **Native settings adapters for JM and Pixiv**: bridge source `localStorage`/settings through a typed JS bridge, categorise into Appearance, Reader, Account, Network, Downloads, Privacy, Advanced; source pages remain fallback for unsupported options.
-- [ ] **Routing centre v2**: concurrent latency probing, current-line status, “auto fastest”; Pixiv image-proxy selection; validate switching sessions without accidental account logout.
+- [x] **One-shot route latency tests (v0.11):** concurrent real search probes for every JM host and Pixiv HibiAPI node, per-line ms / timeout display and a fastest-successful hint; Bika's native DNS page exposes its own IP latency test.
+- [ ] **Routing centre v2 (remaining)**: current-line status, automatic “pick fastest”, Pixiv image-proxy selection; validate switching sessions without accidental account logout. Latency results are currently only advice and never switch routes automatically.
 - [x] **Reading progress persistence and restore/continue for JM and Pixiv manga (v0.7); unified history rows show current/total pages and resume at the saved page (v0.10).**
 
 ## P1 — unified library and media
@@ -17,7 +18,8 @@ Status reflects the `v0.10.0-alpha` source snapshot. Items are ordered by user v
 - [ ] Unified download queue and local library; blob/data download bridge for WebView sources.
 - [ ] Pixiv illustration viewer: pinch zoom, save/share, multi-page original viewer polish.
 - [ ] Pixiv novels (detail + native reader), or a clear source-page fallback.
-- [ ] Search pagination / “load more”, plus novel/manga filters.
+- [x] **Segmented search loading (v0.11):** Bika / JMComic3 / Pixiv server pages append independently with auto-load near the grid end and a manual 「加载更多」 fallback; de-duplicated cards stay on screen on a later-page error.
+- [ ] Search result type filters (illustration / manga / novel) and further source-specific filters.
 - [ ] Unified reader settings (direction, brightness, auto-append etc.).
 
 ## P1 — robustness

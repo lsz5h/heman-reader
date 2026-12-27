@@ -27,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -36,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,6 +52,10 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.shizq.bika.R
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -158,11 +164,11 @@ private fun SettingsActionCard(
 fun NativeSettingsCenter(
     onBack: () -> Unit,
     onOpenRouting: () -> Unit,
+    onOpenStorage: () -> Unit,
     onOpenAbout: () -> Unit,
     onPixivPrefsChanged: () -> Unit = {},
     prefsViewModel: UnifiedPreferencesViewModel = hiltViewModel(),
 ) {
-    var resultLimit by remember { mutableStateOf(UnifiedRouting.searchResultLimit) }
     val jmHost = UnifiedRouting.selectedJmHost
     val pixivHost = UnifiedRouting.selectedPixivBase?.let { runCatching { Uri.parse(it).host }.getOrNull() } ?: "自动"
     Column(
@@ -224,45 +230,34 @@ fun NativeSettingsCenter(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    Text("每个来源最多显示的结果数", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text("搜索结果改为分段加载", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        "当前 $resultLimit 条；下次搜索生效，三个来源各自独立应用。",
+                        "不再把每个来源截断到 30 条。每个来源先载入第一批；继续下滑接近底部会自动取下一段，也可以点列表底部的『加载更多』。已载入的卡片会保留，某一段失败时可单独重试。三个来源各自翻页、互不阻塞。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(10, 20, 30).forEach { option ->
-                            val selected = resultLimit == option
-                            Surface(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        resultLimit = option
-                                        UnifiedRouting.setSearchResultLimit(option)
-                                    },
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            ) {
-                                Text(
-                                    "最多 $option",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                )
-                            }
-                        }
-                    }
                 }
             }
+
+            SettingsSection("存储与缓存", "清理空间")
+            SettingsActionCard(
+                title = "清理缓存与离线内容",
+                subtitle = "查看并清空图片缓存（Coil），查看离线漫画占用并删除已下载内容。沿用 Bika 原生的存储管理实现。",
+                badge = "BIKA",
+                badgeColor = Color(0xFFE9548A),
+                onClick = onOpenStorage,
+            )
 
             NativeContentPreferences(
                 prefsViewModel = prefsViewModel,
                 onPixivPrefsChanged = onPixivPrefsChanged,
             )
 
-            SettingsSection("关于", "v0.10.0-alpha 公开版")
+            SettingsSection("更新", "GitHub Releases")
+            UnifiedUpdateCard()
+
+            SettingsSection("关于", "$SANYUANSE_VERSION 公开版")
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -603,6 +598,24 @@ private fun RouteChoice(
     }
 }
 
+private data class RouteLatencyUi(
+    val testing: Boolean = false,
+    val ms: Long? = null,
+) {
+    val label: String
+        get() = when {
+            testing -> "测速中…"
+            ms != null -> "$ms ms"
+            else -> "超时 / 不可用"
+    }
+}
+
+private fun fastestRoute(latency: Map<String, RouteLatencyUi>): Pair<String, Long>? =
+    latency.entries
+        .filter { !it.value.testing && it.value.ms != null }
+        .minByOrNull { it.value.ms ?: Long.MAX_VALUE }
+        ?.let { it.key to (it.value.ms ?: 0L) }
+
 @Composable
 fun NativeRoutingCenter(
     onBack: () -> Unit,
@@ -617,10 +630,44 @@ fun NativeRoutingCenter(
     var jmLoading by remember { mutableStateOf(true) }
     var selectedJm by remember { mutableStateOf(UnifiedRouting.selectedJmHost) }
     var selectedPixiv by remember { mutableStateOf(UnifiedRouting.selectedPixivBase) }
-    val pixivBases = remember { PixivSearchClient().availableBases() }
+    val jmClient = remember { JmSearchClient() }
+    val pixivClient = remember { PixivSearchClient() }
+    val pixivBases = remember { pixivClient.availableBases() }
+    val scope = rememberCoroutineScope()
+    var jmLatency by remember { mutableStateOf<Map<String, RouteLatencyUi>>(emptyMap()) }
+    var pixivLatency by remember { mutableStateOf<Map<String, RouteLatencyUi>>(emptyMap()) }
+    var jmTesting by remember { mutableStateOf(false) }
+    var pixivTesting by remember { mutableStateOf(false) }
+
+    fun runJmLatencyTest() {
+        if (jmTesting || jmHosts.isEmpty()) return
+        jmTesting = true
+        jmLatency = jmHosts.associateWith { RouteLatencyUi(testing = true) }
+        scope.launch {
+            val measured = coroutineScope {
+                jmHosts.map { host -> async { host to jmClient.measureLatency(host) } }.awaitAll()
+            }
+            jmLatency = measured.associate { (host, ms) -> host to RouteLatencyUi(ms = ms) }
+            jmTesting = false
+        }
+    }
+
+    fun runPixivLatencyTest() {
+        if (pixivTesting || pixivBases.isEmpty()) return
+        pixivTesting = true
+        pixivLatency = pixivBases.associateWith { RouteLatencyUi(testing = true) }
+        scope.launch {
+            val measured = coroutineScope {
+                pixivBases.map { base -> async { base to pixivClient.measureLatency(base) } }.awaitAll()
+            }
+            pixivLatency = measured.associate { (base, ms) -> base to RouteLatencyUi(ms = ms) }
+            pixivTesting = false
+        }
+    }
+
     LaunchedEffect(Unit) {
         jmHosts = withContext(Dispatchers.IO) {
-            runCatching { JmSearchClient().availableHosts() }.getOrElse { listOf("www.cdnbtd.net", "www.cdnutc.cc", "www.cdngwc.net", "www.cdngwc.club") }
+            runCatching { jmClient.availableHosts() }.getOrElse { listOf("www.cdnbtd.net", "www.cdnutc.cc", "www.cdngwc.net", "www.cdngwc.club") }
         }
         jmLoading = false
     }
@@ -646,7 +693,7 @@ fun NativeRoutingCenter(
                     Text("原生 DNS 分流优化", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        "哔咔的直连 IP、延迟测试和最佳线路由它自己的原生 DNS 设置管理（已完整移植，不需要网页桥接）。",
+                        "哔咔的直连 IP、延迟测试和最佳线路由它自己的原生 DNS 设置管理。点下方按钮进入『获取并测速』，可以逐个查看直连 IP 延迟并应用最低延迟线路。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -665,6 +712,26 @@ fun NativeRoutingCenter(
                     Text("正在读取 JM 主机列表…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(onClick = { runJmLatencyTest() }, enabled = !jmTesting && jmHosts.isNotEmpty()) {
+                        Text(if (jmTesting) "测速中…" else "测试全部线路延迟")
+                    }
+                    val best = fastestRoute(jmLatency)
+                    if (best != null) {
+                        Text(
+                            "最快 ${best.first} · ${best.second} ms",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     RouteChoice(
                         title = "自动选择",
@@ -680,7 +747,10 @@ fun NativeRoutingCenter(
                     jmHosts.forEach { host ->
                         RouteChoice(
                             title = host,
-                            subtitle = if (host == "www.cdnbtd.net") "线路 1" else "JM 搜索与阅读主机",
+                            subtitle = buildString {
+                                append(if (host == "www.cdnbtd.net") "线路 1" else "JM 搜索与阅读主机")
+                                jmLatency[host]?.let { append(" · ${it.label}") }
+                            },
                             selected = selectedJm == host,
                             accent = jmAccent,
                             onClick = {
@@ -694,6 +764,26 @@ fun NativeRoutingCenter(
             }
 
             SettingsSection("Pixiv Viewer", "HibiAPI 节点 / 图片代理")
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(onClick = { runPixivLatencyTest() }, enabled = !pixivTesting && pixivBases.isNotEmpty()) {
+                    Text(if (pixivTesting) "测速中…" else "测试全部线路延迟")
+                }
+                val best = fastestRoute(pixivLatency)
+                if (best != null) {
+                    Text(
+                        "最快 ${runCatching { Uri.parse(best.first).host }.getOrNull() ?: best.first} · ${best.second} ms",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 RouteChoice(
                     title = "自动选择",
@@ -710,7 +800,10 @@ fun NativeRoutingCenter(
                     val host = runCatching { Uri.parse(base).host }.getOrNull() ?: base
                     RouteChoice(
                         title = host,
-                        subtitle = base,
+                        subtitle = buildString {
+                            append(base)
+                            pixivLatency[base]?.let { append(" · ${it.label}") }
+                        },
                         selected = selectedPixiv == base,
                         accent = pixivAccent,
                         onClick = {
@@ -723,7 +816,7 @@ fun NativeRoutingCenter(
             }
             Spacer(Modifier.height(12.dp))
             Text(
-                "备注：Pixiv 的图片代理节点（例如 i.pixiv.re）目前沿用 Viewer 默认值；这里管理的是 API 节点。JM 切换线路后如果登录态失效，需要回 JM 源重新登录。",
+                "测速说明：点『测试全部线路延迟』会并发向每条候选线路发送一次真实搜索请求，显示端到端单次延迟（含 TLS 与结果解析，单条超时上限约 14 秒）。结果仅供参考，不会自动切换线路；可手动点选一条线路后生效。\n\n备注：Pixiv 的图片代理节点（例如 i.pixiv.re）目前沿用 Viewer 默认值；这里管理的是 API 节点。JM 切换线路后如果登录态失效，需要回 JM 源重新登录。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -733,7 +826,7 @@ fun NativeRoutingCenter(
 }
 
 /**
- * v0.10.0-alpha in-app statement. Keep this readable outside the source repo:
+ * v0.11.0-alpha in-app statement. Keep this readable outside the source repo:
  * the APK itself should tell people what the project is (and is not).
  */
 @Composable
@@ -903,7 +996,7 @@ fun AboutLegalScreen(onBack: () -> Unit) {
                 onClick = { uriHandler.openUri("https://github.com/lsz5h/sanyuanse") },
             )
 
-            SettingsSection("版本与许可", "Sanyuanse v0.10.0-alpha")
+            SettingsSection("版本与许可", "Sanyuanse $SANYUANSE_VERSION")
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -911,7 +1004,7 @@ fun AboutLegalScreen(onBack: () -> Unit) {
             ) {
                 Column(modifier = Modifier.padding(15.dp)) {
                     Text(
-                        "Sanyuanse v0.10.0-alpha · 2026\n原生宿主：BIKA v1.11.28\nPixiv Web 客户端：Pixiv Viewer（web 包 1.25.5 / 参考提交 3ec50be7）\nJM：本地准备的 JMComic3 2.0.26 Web bundle",
+                        "Sanyuanse $SANYUANSE_VERSION · 2026\n原生宿主：BIKA v1.11.28\nPixiv Web 客户端：Pixiv Viewer（web 包 1.25.5 / 参考提交 3ec50be7）\nJM：本地准备的 JMComic3 2.0.26 Web bundle",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

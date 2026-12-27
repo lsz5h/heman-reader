@@ -34,6 +34,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -215,6 +216,12 @@ fun StorageManagerScreen(
     viewModel: StorageManagerViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // The unified shell keeps this screen as an overlay and may reuse the
+    // Activity-scoped ViewModel. Refresh the disk numbers on every entry so
+    // cache created after the first visit is visible and can be cleared.
+    LaunchedEffect(Unit) {
+        viewModel.loadStorageInfo()
+    }
 
     Scaffold(
         topBar = {

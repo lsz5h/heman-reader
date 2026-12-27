@@ -4,7 +4,33 @@
 
 This is an early source repository. Versions before `v0.4.2-alpha` were developed locally and are recorded here for context; the public source snapshot starts at `v0.5.0-alpha`.
 
-## Unreleased — repository & README polish (2026-12-27)
+## v0.11.0-alpha — 2026-12-27 (segmented search, GitHub update check, Bika storage manager, route latency tests)
+
+**Search: load more in segments（分段加载）**
+
+- Removed the fixed per-source 10/20/30 result cap. `SourceSearchState` now carries `hasMore`, `nextPage`, `totalKnown`, `loadingMore` and `loadMoreError`; `UnifiedSearchViewModel.loadMore(source)` appends only that source's next page and de-duplicates cards by id.
+- Bika follows `PageData.pages` / `nextPageKey`; JMComic3 requests `search?…&o=mr&page=N` (live API returns up to 80 works per page, e.g. 4,267 total for 原神); Pixiv requests HibiAPI `/search?…&page=N` (30 raw results per page) and keeps paging while `next_url` is present, applying the existing R18/AI/tag/artist filters to every page.
+- `UnifiedSearchScreen` uses a `LazyVerticalGrid` with `rememberLazyGridState` + `derivedStateOf`: scrolling within the last few items auto-loads the next segment. A full-span footer shows loading spinner, manual 「加载更多」, per-segment error with 「重试加载更多」, or “已加载全部”. A failed later page never removes already loaded cards; switching tabs/sources keeps each source's loaded pages. Bika/JM show “找到 N 个作品，已载入 M 个”; Pixiv shows “已载入 M 个作品 · 还有更多” because its public API has no numeric total.
+- Settings Centre now explains segmented loading instead of offering the old 最多 10/20/30 control; `UnifiedRouting.searchResultLimit` / storage key were removed.
+
+**Update: GitHub Releases（应用内更新检查）**
+
+- New `UnifiedUpdate.kt`: `SANYUANSE_VERSION = "v0.11.0-alpha"`; anonymous `GET /repos/lsz5h/sanyuanse/releases?per_page=50`; ignores drafts, parses `vMAJOR.MINOR.PATCH` tags (alpha suffix ignored for ordering), chooses the highest semantic version.
+- New Settings Centre → 更新 → `UnifiedUpdateCard`: `检查更新` compares the tag with the in-app version. Up to date shows the latest GitHub tag; newer version shows release title, notes excerpt, current→latest version, device ABI, and buttons **打开发布页** / **下载 <ABI> APK** which open GitHub in the browser via `LocalUriHandler`. Errors show inline with retry + open GitHub Releases. No token, no silent download, no install permission. Verified both branches: v0.11 build → “已是最新版本（v0.11.0-alpha） / 最高 Release v0.10.0-alpha”; temporary v0.9-labelled build → “发现新版本 v0.10.0-alpha” with x86_64 download button.
+
+**Settings: Bika storage manager + route latency tests**
+
+- Settings Centre → 存储与缓存 → 清理缓存与离线内容 now opens Bika's native `StorageManagerScreen` (overlay `"storage"` in `UnifiedRoot`): Coil image cache size + 清空缓存, offline manga total/list + per-comic delete. Fixed a stale-number issue by calling `viewModel.loadStorageInfo()` from a `LaunchedEffect(Unit)` on every entry. Verified: after loading Pixiv covers the screen showed 1.72 MB; tapping 清空缓存 changed it to 0.00 B and the device cache directory kept only its journal.
+- `NativeRoutingCenter`: new `测试全部线路延迟` for JMComic3 and Pixiv sections. Each candidate gets one real signed search request concurrently (`JmSearchClient.measureLatency(host)` / `PixivSearchClient.measureLatency(base)`, shared ~14 s call timeout, measured end-to-end incl. TLS/decrypt/parse); each row shows `N ms` or `超时 / 不可用`, and a “最快 host · N ms” hint appears. The user can still manually select a route; results never auto-switch. Bika's native DNS page entry remains and now mentions its own 获取并测速 / lowest-latency IP flow. Verified on clean build: JM 4 lines returned 737 / 947 / 1421 / 752 ms (fastest www.cdnbtd.net in that run); on full debug build earlier: JM 1199/794/945/778 ms, Pixiv 1532/985/1431/1422 ms with two nodes 超时/不可用.
+
+**Build, release and verification**
+
+- `versionCode` 81 → 82; `versionName` remains 1.11.28 inherited from upstream; in-app version label and About screens now read from `SANYUANSE_VERSION` (v0.11.0-alpha).
+- Clean public release build on NAS (`:app:assembleRelease`, 2m22s, no third-party web assets) → signed locally with the existing Sanyuanse release key (v2/v3 valid, cert SHA-256 `c579…61c8`): arm64-v8a 6,309,159 B `890a62a2aa59d36e1b28f8a93d5d75362d16bfc842888797a84577f3981e267d`; armeabi-v7a 6,305,067 B `3eeb4763c0d34d15c73bd1cb0c126f7454de3ada141ee4d4088a80bad20fdf7e`; x86_64 6,305,057 B `4b8ad1f655833a9f0baf9e58590cc863bcbb2a95a1f53385d1d5acbceb563983`.
+- Clean signed x86_64 APK installed fresh on Android 11 emulator and re-verified: versionCode 82 / UI v0.11.0-alpha; segmented search `原神` → JMComic3 4,267 total, 80 loaded initially, auto-continued to 400 after scrolling; Pixiv 17 filtered items initially → 122 after scroll; storage cache 1.72 MB → 0.00 B; JM latency test results and fastest hint; update check up to date. Bika search was unavailable on the logged-out emulator (“登录已过期”), so Bika authenticated pagination remains compile/CI-verified only; no physical-phone pass.
+- Internal full developer build (with private JM/Pixiv web bundles, NAS internal test key, not published) also rebuilt for emulator smoke tests; public GitHub assets are only the clean signed APKs + SHA256SUMS + certificate.
+
+**Repository & README polish**
 
 - Rebuilt the README opening as a regular project landing page: release/downloads/CI/license/platform/stars badges, a direct ABI-labelled APK download table, a clear alpha-preview warning, three real v0.10 screenshots, quick links and a bilingual FAQ (which APK, missing web bundles, official?, local data, signing/upgrade, feedback).
 - Added `docs/assets/screenshots/{home,search,history}.png` from the v0.10.0-alpha clean-preview Android 11 x86_64 emulator run (720×1600), referenced from the README.

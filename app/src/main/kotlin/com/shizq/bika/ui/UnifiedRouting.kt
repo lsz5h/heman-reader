@@ -12,7 +12,6 @@ object UnifiedRouting {
     private const val PREFS = "unified_native_settings"
     private const val KEY_JM_HOST = "jm_preferred_host"
     private const val KEY_PIXIV_BASE = "pixiv_preferred_base"
-    private const val KEY_SEARCH_LIMIT = "search_result_limit"
     private const val KEY_SEARCH_HISTORY = "search_history"
     private const val KEY_READER_MODE = "reader_mode"
     private const val KEY_READER_DIM = "reader_dim"
@@ -30,9 +29,6 @@ object UnifiedRouting {
         private set
     @Volatile
     var selectedPixivBase: String? = null
-        private set
-    @Volatile
-    var searchResultLimit: Int = 30
         private set
     /** Unified native manga reader preferences (shared by JM and Pixiv manga). */
     @Volatile
@@ -68,7 +64,6 @@ object UnifiedRouting {
             prefs = p
             selectedJmHost = p.getString(KEY_JM_HOST, null)
             selectedPixivBase = p.getString(KEY_PIXIV_BASE, null)
-            searchResultLimit = p.getInt(KEY_SEARCH_LIMIT, 30).coerceIn(10, 30)
             readerMode = p.getString(KEY_READER_MODE, "webtoon") ?: "webtoon"
             readerDim = p.getFloat(KEY_READER_DIM, 0f).coerceIn(0f, 0.6f)
             readerAutoSpeed = p.getInt(KEY_READER_AUTO_SPEED, 5).coerceIn(1, 10)
@@ -92,12 +87,6 @@ object UnifiedRouting {
         prefs?.edit()?.apply {
             if (base == null) remove(KEY_PIXIV_BASE) else putString(KEY_PIXIV_BASE, base)
         }?.apply()
-    }
-
-    fun setSearchResultLimit(limit: Int) {
-        val safe = limit.coerceIn(10, 30)
-        searchResultLimit = safe
-        prefs?.edit()?.putInt(KEY_SEARCH_LIMIT, safe)?.apply()
     }
 
     fun recentSearches(): List<String> {

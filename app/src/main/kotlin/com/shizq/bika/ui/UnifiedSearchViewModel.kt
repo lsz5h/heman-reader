@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.shizq.bika.core.model.SortOrder
 import com.shizq.bika.core.datastore.UserPreferencesDataSource
 import com.shizq.bika.core.network.BikaDataSource
+import com.shizq.bika.core.network.model.nextPageKey
 import dagger.hilt.android.lifecycle.HiltViewModel
 import jakarta.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -42,6 +43,16 @@ data class SourceSearchState(
     val items: List<UnifiedSearchItem> = emptyList(),
     val total: Int = 0,
     val error: String? = null,
+    /** v0.11: true while the next result segment is being fetched. */
+    val loadingMore: Boolean = false,
+    /** Error from loading a later segment; the already loaded items stay on screen. */
+    val loadMoreError: String? = null,
+    /** More server pages may exist after the currently loaded segment. */
+    val hasMore: Boolean = false,
+    /** Page number to request next (1-based). */
+    val nextPage: Int = 1,
+    /** Bika/JM expose a real total; Pixiv's public search nodes do not. */
+    val totalKnown: Boolean = true,
 )
 
 data class UnifiedSearchUiState(
@@ -59,14 +70,28 @@ data class UnifiedSearchUiState(
         get() = bika.items.size + jm.items.size + pixiv.items.size
 }
 
+private fun UnifiedSearchUiState.sourceStateOf(source: UnifiedSource): SourceSearchState = when (source) {
+    UnifiedSource.BIKA -> bika
+    UnifiedSource.JM -> jm
+    UnifiedSource.PIXIV -> pixiv
+}
+
+private fun UnifiedSearchUiState.withSourceState(source: UnifiedSource, next: SourceSearchState): UnifiedSearchUiState =
+    when (source) {
+        UnifiedSource.BIKA -> copy(bika = next)
+        UnifiedSource.JM -> copy(jm = next)
+        UnifiedSource.PIXIV -> copy(pixiv = next)
+    }
+
 /**
- * v0.3b search orchestrator.
+ * Native unified search orchestrator.
  *
  * The three sources are independent native requests running concurrently.
- * A slow/failing source never blocks the other two: each section updates as
- * soon as its own request completes. JM is queried with its own request
- * signing + AES envelope; Pixiv uses the same public HibiAPI endpoint family
- * as the bundled viewer. No WebView is involved in producing results.
+ * Since v0.11 every source is loaded in server pages ("segments") instead of
+ * being truncated to the first N cards: scrolling near the end of the grid —
+ * or tapping the footer button — fetches only the next segment. A failure in
+ * one segment leaves the already loaded cards intact and can be retried.
+ * No WebView is involved in producing results.
  */
 @HiltViewModel
 class UnifiedSearchViewModel @Inject constructor(
@@ -79,6 +104,7 @@ class UnifiedSearchViewModel @Inject constructor(
     private val jmClient = JmSearchClient()
     private val pixivClient = PixivSearchClient()
     private var searchJobs: List<Job> = emptyList()
+    private val loadMoreJobs = mutableMapOf<UnifiedSource, Job>()
 
     init {
         state = state.copy(recentSearches = UnifiedRouting.recentSearches())
@@ -113,6 +139,7 @@ class UnifiedSearchViewModel @Inject constructor(
 
     fun retrySource(source: UnifiedSource) {
         val query = state.searchedQuery ?: return
+        loadMoreJobs.remove(source)?.cancel()
         // Re-run one source only, leaving the other two sections untouched.
         when (source) {
             UnifiedSource.BIKA -> {
@@ -130,6 +157,56 @@ class UnifiedSearchViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Fetch only the next page for one source. The first page and all earlier
+     * pages stay in [SourceSearchState.items]; ids are de-duplicated because
+     * live search rankings can shift between page requests.
+     */
+    fun loadMore(source: UnifiedSource) {
+        val query = state.searchedQuery ?: return
+        val current = state.sourceStateOf(source)
+        if (current.loading || current.loadingMore || !current.hasMore) return
+        val requestedPage = current.nextPage
+        loadMoreJobs[source]?.cancel()
+        state = state.withSourceState(source, current.copy(loadingMore = true, loadMoreError = null))
+        loadMoreJobs[source] = viewModelScope.launch {
+            val next = try {
+                fetchPage(source, query, requestedPage)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val message = e.message?.takeIf { it.isNotBlank() }?.take(180) ?: "加载下一段失败，请稍后重试"
+                if (state.searchedQuery == query) {
+                    val latest = state.sourceStateOf(source)
+                    if (latest.loadingMore && latest.nextPage == requestedPage) {
+                        state = state.withSourceState(
+                            source,
+                            latest.copy(loadingMore = false, loadMoreError = message),
+                        )
+                    }
+                }
+                return@launch
+            }
+            if (state.searchedQuery != query) return@launch
+            val latest = state.sourceStateOf(source)
+            if (!latest.loadingMore || latest.nextPage != requestedPage) return@launch
+            val seen = latest.items.mapTo(HashSet()) { it.id }
+            val merged = latest.items + next.items.filterNot { it.id in seen }
+            state = state.withSourceState(
+                source,
+                latest.copy(
+                    loadingMore = false,
+                    loadMoreError = null,
+                    items = merged,
+                    total = if (next.totalKnown) next.total else merged.size,
+                    totalKnown = next.totalKnown,
+                    hasMore = next.hasMore,
+                    nextPage = next.nextPage,
+                ),
+            )
+        }
+    }
+
     fun clear() {
         cancelSearch()
         state = UnifiedSearchUiState(recentSearches = state.recentSearches)
@@ -138,6 +215,8 @@ class UnifiedSearchViewModel @Inject constructor(
     private fun cancelSearch() {
         searchJobs.forEach { it.cancel() }
         searchJobs = emptyList()
+        loadMoreJobs.values.forEach { it.cancel() }
+        loadMoreJobs.clear()
     }
 
     private fun search(rawQuery: String, force: Boolean) {
@@ -164,57 +243,81 @@ class UnifiedSearchViewModel @Inject constructor(
     }
 
     private suspend fun runBika(query: String) {
-        val next = searchSource {
-            val blockedTags = userPreferences.userData.first().filter.blockedTags
-                .map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
-            val response = bika.advancedSearch(
-                content = query,
-                categories = emptyList(),
-                sort = SortOrder.MOST_LIKED,
-                page = 1,
-            )
-            SourceSearchState(
-                loading = false,
-                items = response.comics.docs.filter { comic ->
-                    blockedTags.isEmpty() || comic.tags.none { it.trim().lowercase() in blockedTags }
-                }.map { comic ->
-                    UnifiedSearchItem(
-                        source = UnifiedSource.BIKA,
-                        id = comic.id,
-                        title = comic.title,
-                        author = comic.author.ifBlank { "未知作者" },
-                        coverUrl = comic.image.originalImageUrl.takeIf { it.isNotBlank() && !it.endsWith("static/") },
-                        category = comic.categories.firstOrNull(),
-                    )
-                }.take(UnifiedRouting.searchResultLimit),
-                total = response.comics.total,
-            )
-        }
+        val next = searchSource { fetchPage(UnifiedSource.BIKA, query, 1) }
         if (state.searchedQuery == query) state = state.copy(bika = next)
     }
 
     private suspend fun runJm(query: String) {
-        val next = searchSource {
-            val page = jmClient.search(query)
-            SourceSearchState(
-                loading = false,
-                items = page.items.take(UnifiedRouting.searchResultLimit),
-                total = page.total,
-            )
-        }
+        val next = searchSource { fetchPage(UnifiedSource.JM, query, 1) }
         if (state.searchedQuery == query) state = state.copy(jm = next)
     }
 
     private suspend fun runPixiv(query: String) {
-        val next = searchSource {
-            val page = pixivClient.search(query)
-            SourceSearchState(
-                loading = false,
-                items = page.items.take(UnifiedRouting.searchResultLimit),
-                total = page.total,
-            )
-        }
+        val next = searchSource { fetchPage(UnifiedSource.PIXIV, query, 1) }
         if (state.searchedQuery == query) state = state.copy(pixiv = next)
+    }
+
+    private suspend fun fetchPage(source: UnifiedSource, query: String, page: Int): SourceSearchState =
+        when (source) {
+            UnifiedSource.BIKA -> fetchBikaPage(query, page)
+            UnifiedSource.JM -> fetchJmPage(query, page)
+            UnifiedSource.PIXIV -> fetchPixivPage(query, page)
+        }
+
+    private suspend fun fetchBikaPage(query: String, page: Int): SourceSearchState {
+        val blockedTags = userPreferences.userData.first().filter.blockedTags
+            .map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        val response = bika.advancedSearch(
+            content = query,
+            categories = emptyList(),
+            sort = SortOrder.MOST_LIKED,
+            page = page,
+        )
+        val comics = response.comics
+        val next = comics.nextPageKey(page)
+        return SourceSearchState(
+            loading = false,
+            items = comics.docs.filter { comic ->
+                blockedTags.isEmpty() || comic.tags.none { it.trim().lowercase() in blockedTags }
+            }.map { comic ->
+                UnifiedSearchItem(
+                    source = UnifiedSource.BIKA,
+                    id = comic.id,
+                    title = comic.title,
+                    author = comic.author.ifBlank { "未知作者" },
+                    coverUrl = comic.image.originalImageUrl.takeIf { it.isNotBlank() && !it.endsWith("static/") },
+                    category = comic.categories.firstOrNull(),
+                )
+            },
+            total = comics.total,
+            hasMore = next != null,
+            nextPage = next ?: (page + 1),
+            totalKnown = true,
+        )
+    }
+
+    private suspend fun fetchJmPage(query: String, page: Int): SourceSearchState {
+        val pageData = jmClient.search(query, page)
+        return SourceSearchState(
+            loading = false,
+            items = pageData.items,
+            total = pageData.total,
+            hasMore = pageData.hasMore,
+            nextPage = page + 1,
+            totalKnown = true,
+        )
+    }
+
+    private suspend fun fetchPixivPage(query: String, page: Int): SourceSearchState {
+        val pageData = pixivClient.search(query, page)
+        return SourceSearchState(
+            loading = false,
+            items = pageData.items,
+            total = pageData.items.size,
+            hasMore = pageData.hasMore,
+            nextPage = page + 1,
+            totalKnown = false,
+        )
     }
 
     private suspend fun searchSource(block: suspend () -> SourceSearchState): SourceSearchState {
