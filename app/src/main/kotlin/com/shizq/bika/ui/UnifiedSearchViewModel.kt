@@ -33,6 +33,8 @@ data class UnifiedSearchItem(
     val isR18g: Boolean = false,
     val isAiGenerated: Boolean = false,
     val tags: List<String> = emptyList(),
+    /** Set when reopening from local watch history so Bika selects the last chapter. */
+    val resumeChapterOrder: Int? = null,
 )
 
 data class SourceSearchState(

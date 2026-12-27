@@ -79,7 +79,9 @@ fun NativeDetailScreen(
     onBack: () -> Unit,
     viewModel: NativeDetailViewModel = hiltViewModel(),
 ) {
-    var selectedBikaChapterOrder by rememberSaveable(item.source.name, item.id) { mutableIntStateOf(0) }
+    var selectedBikaChapterOrder by rememberSaveable(item.source.name, item.id, item.resumeChapterOrder) {
+        mutableIntStateOf(item.resumeChapterOrder ?: 0)
+    }
     LaunchedEffect(item.source, item.id) {
         viewModel.load(item)
     }
@@ -102,6 +104,7 @@ fun NativeDetailScreen(
                 )
                 is NativeDetailState.Jm -> {
                     val d = detail.detail
+                    val resumePage = UnifiedRouting.readerProgress("jm:${item.id}")
                     DetailContent(
                         sourceLabel = "JMComic3",
                         title = d.title,
@@ -112,13 +115,14 @@ fun NativeDetailScreen(
                         coverUrl = null,
                         iconRes = R.drawable.ic_source_jm,
                         accent = DetailJmAccent,
-                        actionLabel = "原生漫画阅读 · 开始取页",
+                        actionLabel = if (resumePage > 1) "继续阅读 · 上次到第 $resumePage 页" else "原生漫画阅读 · 开始取页",
                         onAction = { viewModel.openReader(item) },
                         onBack = onBack,
                     )
                 }
                 is NativeDetailState.Pixiv -> {
                     val d = detail.detail
+                    val resumePage = UnifiedRouting.readerProgress("pixiv:${item.id}")
                     DetailContent(
                         sourceLabel = "Pixiv Viewer",
                         title = d.title,
@@ -129,7 +133,9 @@ fun NativeDetailScreen(
                         coverUrl = d.coverUrl,
                         iconRes = R.drawable.ic_source_pixiv,
                         accent = DetailPixivAccent,
-                        actionLabel = if (d.mediaKind == "漫画") {
+                        actionLabel = if (d.mediaKind == "漫画" && resumePage > 1) {
+                            "继续阅读 · 上次到第 $resumePage 页"
+                        } else if (d.mediaKind == "漫画") {
                             "原生漫画阅读 · 共 ${d.pageUrls.size} 页"
                         } else {
                             "原画廊模式 · 查看 ${d.pageUrls.size} 页"

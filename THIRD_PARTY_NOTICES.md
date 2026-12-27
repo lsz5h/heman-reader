@@ -37,13 +37,13 @@ Sanyuanse is an unofficial, non-commercial personal hobby project made by a stud
 - Community third-party JM clients such as [niuhuan/jenny](https://github.com/niuhuan/jenny) and [niuhuan/jasmine](https://github.com/niuhuan/jasmine) are listed in [docs/SOURCES.md](docs/SOURCES.md) for ecosystem context only; their code was not used as a source for Sanyuanse.
 - Users are responsible for the legal right to obtain, modify and use any JMComic3 material. Nothing in this repository grants rights to third-party proprietary material.
 
-## Launcher icon and in-app badges (v0.9.0-alpha)
+## Launcher icon and in-app source icons (v0.10.0-alpha)
 
-The v0.9 Sanyuanse launcher icon is an **original pure tricolor design**: a rounded square split into red, yellow and blue clock-like thirds with thin cream separators. It contains **no source-company logo artwork and no text**. The adaptive background, legacy/round launcher icons, splash vector and documentation/social-preview artwork were regenerated from this design.
+**Launcher/splash only:** the Sanyuanse launcher identity is an original pure tricolor design: a rounded square split into red, yellow and blue clock-like thirds with thin cream separators. It contains no source-company logo artwork and no text. The adaptive background, legacy/round launcher icons, splash vector and documentation/social-preview artwork were regenerated from this design and remain unchanged in v0.10.
 
-The in-app source markers formerly copied from upstream (`ic_bika.webp`, `ic_source_jm.png`, `ic_source_pixiv.png`) were replaced by original abstract glyphs drawn for this project: a white heart on pink, a white bookmark on orange and a white eye on blue. They are not the official logos of Bika, JMComic3 or Pixiv. Source names are used only for truthful interoperability/source identification. All names and trademarks remain with their respective owners; no affiliation or endorsement is implied.
+**Inside the app:** the user clarified that removing the original icons was intended only for the launcher identity. Starting with v0.10.0-alpha, the original upstream source icons (`ic_bika.webp`, `ic_source_jm.png`, `ic_source_pixiv.png`) are restored on the home source cards, native detail pages, selectors and watch-history rows so users can recognise the original Bika, JMComic3 and Pixiv Viewer apps they already know. Those icons and names remain the property of their respective owners; their inclusion is solely for truthful source identification and implies no affiliation or endorsement. A temporary v0.9 preview had used custom badges; v0.10 reverts that in-app branding change.
 
-The clean public developer-preview APK is built from this source without any third-party web bundle or upstream launcher icon artwork.
+The clean public developer-preview APK is built from this public source without any third-party web bundle. It does contain the restored in-app source icons described above; the launcher icon remains original pure tricolor artwork.
 
 ## Libraries
 

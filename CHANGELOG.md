@@ -4,6 +4,26 @@
 
 This is an early source repository. Versions before `v0.4.2-alpha` were developed locally and are recorded here for context; the public source snapshot starts at `v0.5.0-alpha`.
 
+## v0.10.0-alpha — 2026-12-27 (original in-app icons restored + unified local watch history)
+
+**Branding correction**
+
+- Keep the **original pure-tricolor artwork only for the Sanyuanse launcher/splash identity**: adaptive and legacy launcher icons, round icons, splash vector, docs icon and Social preview remain logo-free red/yellow/blue thirds.
+- Restore the original upstream source icons inside the app (`ic_bika.webp`, `ic_source_jm.png`, `ic_source_pixiv.png`) on source cards, native detail pages, selectors and history rows. The v0.9 temporary heart/bookmark/eye badge replacement was an over-broad interpretation and is reverted. Source logos are used only for identification; unofficial/no endorsement.
+
+**New: unified local watch history（观看历史）**
+
+- New `我的 → 历史` entry with live count. Opens a native cross-source history screen; no account required and data is stored only in app-private local preferences.
+- Every successful opening of a native Bika/JMComic3/Pixiv detail automatically records the work, source, title, author, cover, media kind and last-viewed time. Reopening the same work moves one row to the top instead of duplicating it.
+- JM/Pixiv manga reader and Bika chapter reader update the history row with current/total pages as the user turns pages. Bika rows also remember the last chapter order/title. Tapping a Bika history row preselects that chapter; JM/Pixiv detail buttons show “继续阅读 · 上次到第 N 页” and resume through the existing saved progress.
+- History rows show source icon/name, relative last-viewed time, cover (falls back to the source icon), title, author and a progress badge. Individual rows can be removed; `清空` asks for confirmation and clears only the local history list (account logins, source favourites and saved reader positions are unaffected).
+- History is capped at 100 rows, serialized as JSON in the `unified_native_settings` preferences. The screen refreshes after returning from a detail and after remove/clear.
+- `versionCode` 80 → 81, in-app version label v0.10.0-alpha. `versionName 1.11.28` remains inherited from upstream.
+
+**Verification status for this release**
+
+- See the `v0.10.0-alpha` GitHub prerelease/assets and final notes for the signed clean build, emulator test evidence and known limits. JM/Pixiv web bundles remain excluded from the public clean preview.
+
 ## v0.9.0-alpha — 2026-12-27 (original pure-tricolor branding + first clean public developer-preview APK)
 
 - Replaced every launcher/splash source-logo composition with an original **pure tricolor** design: rounded square, red/yellow/blue 120° clock sectors and cream separators only. Regenerated adaptive background/foreground, legacy mdpi–xxxhdpi icons, round icons, splash vector, docs icon and Social preview artwork.

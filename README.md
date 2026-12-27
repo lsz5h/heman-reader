@@ -8,7 +8,7 @@
 
 BIKA（哔咔） · JMComic3 · Pixiv Viewer
 
-非官方、社区驱动的个人爱好项目 · 当前版本 **v0.9.0-alpha**
+非官方、社区驱动的个人爱好项目 · 当前版本 **v0.10.0-alpha**
 
 </div>
 
@@ -77,7 +77,7 @@ Sanyuanse 是在 **DeepSeek Harness** 中借助 DeepSeek 驱动的编码智能�
   - JM host list (auto or manual, persisted, used by native search/detail/pages and synced to the WebView);
   - Pixiv HibiAPI node list (auto or manual, persisted, used by native search/detail and synced to the WebView);
   - Bika's native DNS direct/split-routing settings page as its entry point.
-- **Original pure tricolor icon (v0.9.0-alpha)**: radial clock-style 120° thirds (12/4/8 o’clock) in red/yellow/blue with only the three brand colours and thin cream separators. All upstream source-logo artwork was removed from the launcher, splash mark and in-app source badges; the badges are original coloured monograms (heart / bookmark / eye). Brand names are used only to describe interoperability.
+- **Pure tricolor launcher icon (v0.9.0-alpha, kept in v0.10)**: radial clock-style 120° thirds (12/4/8 o’clock) in red/yellow/blue with only the three colours and thin cream separators. The launcher, round icon, adaptive layers and splash mark contain no upstream source-logo artwork. **Inside the app**, the original Bika / JMComic3 / Pixiv Viewer icons are shown on the source hub, native detail pages and unified history rows to identify each app/source; they are not used as the Sanyuanse launcher identity. Those names and logo artwork remain the property of their respective owners; this is an unofficial project with no endorsement.
 - **In-app declaration screen (v0.6.0-alpha)**: 我的 → 关于 card / 设置中心 → 关于与开源声明; includes hobby/non-commercial/unofficial statement, source/license credits, DeepSeek human–AI collaboration disclosure, adult-content notice and clickable upstream links.
 - **Suggested search keywords (v0.6.0-alpha)**: quick chips on the empty search screen start a unified search immediately.
 
@@ -152,7 +152,7 @@ This repository is **not** a redistribution of the three full apps. In particula
 | Pixiv Viewer app/source | No (only public upstream links) | **MIT**. Upstream: <https://github.com/asadahimeka/pixiv-viewer-app>, commit `3ec50be7`; copyright notice and full MIT text retained in [third_party/PixivViewer-LICENSE.txt](third_party/PixivViewer-LICENSE.txt). Obtain/build the web distribution yourself; keep the notice if you redistribute it |
 | HibiAPI (public API implementation / nodes) | No | Apache-2.0 upstream: <https://github.com/mixmoe/HibiAPI>; Sanyuanse calls public community nodes of the Pixiv API family, not a Sanyuanse-operated service |
 | JMComic3 web bundle | No | Third-party proprietary material; distribution rights are not granted by this repo. Bring your own legally obtained/prepared local bundle; see docs/BUILDING.md |
-| Logos / brand names | **No third-party logo artwork is bundled**; names are referenced only for interoperability. Source badges are original abstract glyphs. | Names and trademarks belong to their respective owners; this is an unofficial project |
+| Logos / brand names | The **launcher icon is original pure tricolor artwork**. Original Bika / JMComic3 / Pixiv Viewer icons are included **inside the app** to identify the respective sources. | Names and trademarks belong to their respective owners; this is an unofficial project. If you reuse the in-app icons, you are responsible for the right to redistribute them. |
 | Gradle dependencies | Fetch from Maven repositories, not vendored | Their own licenses; see dependency manifests |
 
 > If you fork and publish an APK or a repository containing third-party web bundles or logos, **you** are responsible for having the right to redistribute them and for complying with all applicable licenses (including retaining the MIT copyright notice for Pixiv Viewer if its code/distribution is included, and any permission required for JMComic3 material). This repository deliberately stays on the safe side by keeping those bundles out of Git.

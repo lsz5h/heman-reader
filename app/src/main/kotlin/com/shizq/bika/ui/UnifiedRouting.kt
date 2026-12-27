@@ -23,6 +23,7 @@ object UnifiedRouting {
     private const val KEY_PIXIV_SHOW_AI = "pixiv_show_ai"
     private const val KEY_PIXIV_BLOCK_TAGS = "pixiv_block_tags"
     private const val KEY_PIXIV_BLOCK_UIDS = "pixiv_block_uids"
+    private const val KEY_WATCH_HISTORY = "unified_watch_history"
 
     @Volatile
     var selectedJmHost: String? = null
@@ -144,6 +145,84 @@ object UnifiedRouting {
 
     fun setReaderProgress(key: String, page: Int) {
         prefs?.edit()?.putInt(KEY_READER_PROGRESS_PREFIX + key, page.coerceAtLeast(1))?.apply()
+    }
+
+    // ---------------------------------------------------------------------
+    // Local unified watch history (works across Bika / JM / Pixiv).
+    // ---------------------------------------------------------------------
+    @Synchronized
+    fun watchHistory(): List<UnifiedHistoryEntry> =
+        decodeUnifiedHistory(prefs?.getString(KEY_WATCH_HISTORY, null))
+
+    @Synchronized
+    private fun saveWatchHistory(entries: List<UnifiedHistoryEntry>) {
+        prefs?.edit()?.putString(KEY_WATCH_HISTORY, encodeUnifiedHistory(entries.take(100)))?.apply()
+    }
+
+    /**
+     * Called when a native detail opens. An existing row for the same work is
+     * moved to the top and keeps its saved chapter/page unless a genuinely new
+     * chapter/progress key is supplied.
+     */
+    @Synchronized
+    fun recordWatchOpen(
+        item: UnifiedSearchItem,
+        title: String = item.title,
+        author: String = item.author,
+        coverUrl: String? = item.coverUrl,
+        category: String? = item.category,
+        mediaKind: String? = item.mediaKind,
+        progressKey: String? = null,
+        chapterOrder: Int? = null,
+        chapterTitle: String? = null,
+    ) {
+        val current = watchHistory()
+        val existing = current.firstOrNull { it.source == item.source && it.id == item.id }
+        val effectiveProgressKey = progressKey ?: existing?.progressKey
+        val keepExistingProgress = existing != null &&
+            (progressKey == null || existing.progressKey == progressKey)
+        val chapterProgressKey = progressKey?.startsWith("bika:") == true
+        val savedPage = effectiveProgressKey?.let { readerProgress(it) }?.takeIf { it > 1 }
+        val entry = UnifiedHistoryEntry(
+            source = item.source,
+            id = item.id,
+            title = title.ifBlank { existing?.title ?: item.title },
+            author = author.ifBlank { existing?.author ?: item.author },
+            coverUrl = coverUrl ?: existing?.coverUrl ?: item.coverUrl,
+            category = category ?: existing?.category ?: item.category,
+            mediaKind = mediaKind ?: existing?.mediaKind ?: item.mediaKind,
+            lastViewedAt = System.currentTimeMillis(),
+            progressKey = effectiveProgressKey,
+            chapterOrder = if (chapterProgressKey) chapterOrder ?: existing?.chapterOrder else existing?.chapterOrder,
+            chapterTitle = if (chapterProgressKey) chapterTitle ?: existing?.chapterTitle else existing?.chapterTitle,
+            currentPage = if (keepExistingProgress) existing?.currentPage ?: savedPage else savedPage,
+            totalPages = if (keepExistingProgress) existing?.totalPages else null,
+        )
+        saveWatchHistory(listOf(entry) + current.filterNot { it.source == item.source && it.id == item.id })
+    }
+
+    /** Updates page progress in the matching history row (no-op if none exists). */
+    @Synchronized
+    fun updateWatchHistoryProgress(progressKey: String, currentPage: Int, totalPages: Int) {
+        val current = watchHistory()
+        val index = current.indexOfFirst { it.progressKey == progressKey }
+        if (index < 0) return
+        val updated = current[index].copy(
+            currentPage = currentPage.coerceAtLeast(1),
+            totalPages = totalPages.coerceAtLeast(1),
+            lastViewedAt = System.currentTimeMillis(),
+        )
+        saveWatchHistory(listOf(updated) + current.filterIndexed { i, _ -> i != index })
+    }
+
+    @Synchronized
+    fun removeWatchHistory(source: UnifiedSource, id: String) {
+        saveWatchHistory(watchHistory().filterNot { it.source == source && it.id == id })
+    }
+
+    @Synchronized
+    fun clearWatchHistory() {
+        prefs?.edit()?.remove(KEY_WATCH_HISTORY)?.apply()
     }
 
     fun setPixivFilters(showR18: Boolean, showR18g: Boolean, showAi: Boolean) {

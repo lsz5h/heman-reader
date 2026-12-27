@@ -93,7 +93,7 @@ class NativeDetailViewModel @Inject constructor(
         reader = NativeReaderState.Closed
         state = NativeDetailState.Loading
         loadJob = viewModelScope.launch {
-            state = try {
+            val loaded = try {
                 when (item.source) {
                     UnifiedSource.JM -> NativeDetailState.Jm(jmClient.album(item.id))
                     UnifiedSource.PIXIV -> NativeDetailState.Pixiv(pixivClient.illustDetail(item.id))
@@ -104,6 +104,37 @@ class NativeDetailViewModel @Inject constructor(
             } catch (e: Exception) {
                 NativeDetailState.Error(e.message?.takeIf { it.isNotBlank() } ?: "详情加载失败")
             }
+            state = loaded
+            if (loaded !is NativeDetailState.Error) recordHistoryOpened(item, loaded)
+        }
+    }
+
+    /** Keeps the local watch-history row fresh whenever a native detail is viewed. */
+    private fun recordHistoryOpened(item: UnifiedSearchItem, loaded: NativeDetailState) {
+        when (loaded) {
+            is NativeDetailState.Jm -> UnifiedRouting.recordWatchOpen(
+                item = item,
+                title = loaded.detail.title,
+                author = loaded.detail.authors.joinToString(" / ").ifBlank { item.author },
+                progressKey = "jm:${item.id}",
+            )
+            is NativeDetailState.Pixiv -> UnifiedRouting.recordWatchOpen(
+                item = item,
+                title = loaded.detail.title,
+                author = loaded.detail.author.ifBlank { item.author },
+                coverUrl = loaded.detail.coverUrl ?: item.coverUrl,
+                mediaKind = loaded.detail.mediaKind ?: item.mediaKind,
+                progressKey = "pixiv:${item.id}",
+            )
+            is NativeDetailState.Bika -> UnifiedRouting.recordWatchOpen(
+                item = item,
+                title = loaded.detail.title,
+                author = loaded.detail.author,
+                coverUrl = loaded.detail.coverUrl ?: item.coverUrl,
+                // Opening the detail must not erase the last chapter/page saved for resume.
+                progressKey = null,
+            )
+            else -> Unit
         }
     }
 
@@ -163,6 +194,18 @@ class NativeDetailViewModel @Inject constructor(
     fun openBikaChapter(comicId: String, comicTitle: String, chapter: BikaUnifiedChapter) {
         readerJob?.cancel()
         reader = NativeReaderState.Loading
+        UnifiedRouting.recordWatchOpen(
+            item = UnifiedSearchItem(
+                source = UnifiedSource.BIKA,
+                id = comicId,
+                title = comicTitle,
+                author = "",
+            ),
+            title = comicTitle,
+            progressKey = "bika:$comicId:${chapter.order}",
+            chapterOrder = chapter.order,
+            chapterTitle = chapter.title,
+        )
         readerJob = viewModelScope.launch {
             reader = try {
                 val allPages = mutableListOf<MangaPage>()

@@ -95,7 +95,7 @@ private val JmAccent = ComposeColor(0xFFFF8A3D)
 private val PixivAccent = ComposeColor(0xFF0E9BF0)
 
 /**
- * 三原色 v0.9.0-alpha 的根界面。
+ * 三原色 v0.10.0-alpha 的根界面。
  *
  * - 哔咔 Tab 仍是原封不动的 BIKA Compose 界面，导航栈保存在 [AppState] 中跨 Tab 保留。
  * - JM / Pixiv 各自只创建一个 WebView，放在 [webViews] 里跨 Tab 复用；切走只脱离父容器并
@@ -238,6 +238,14 @@ fun UnifiedRoot(
                     item = detailItem,
                     onBack = { nativeDetail = null },
                 )
+            } else if (overlay == "history") {
+                UnifiedHistoryScreen(
+                    onBack = { nativeOverlay = null },
+                    onOpen = { historyItem ->
+                        // Keep the history overlay underneath so Back returns to the list.
+                        nativeDetail = historyItem
+                    },
+                )
             } else if (overlay == "about") {
                 AboutLegalScreen(onBack = { nativeOverlay = if (aboutFromSettings) "settings" else null })
             } else if (overlay == "routing") {
@@ -296,6 +304,8 @@ fun UnifiedRoot(
                 )
                 TAB_MINE -> MineScreen(
                     isBikaLoggedIn = isLoggedIn,
+                    historyCount = UnifiedRouting.watchHistory().size,
+                    onOpenHistory = { nativeOverlay = "history" },
                     onOpenSettings = { nativeOverlay = "settings" },
                     onOpenAbout = {
                         aboutFromSettings = false
@@ -809,7 +819,13 @@ private fun SourcesHubScreen(
 }
 
 @Composable
-private fun MineScreen(isBikaLoggedIn: Boolean, onOpenSettings: () -> Unit, onOpenAbout: () -> Unit) {
+private fun MineScreen(
+    isBikaLoggedIn: Boolean,
+    historyCount: Int,
+    onOpenHistory: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenAbout: () -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -904,25 +920,37 @@ private fun MineScreen(isBikaLoggedIn: Boolean, onOpenSettings: () -> Unit, onOp
         }
         Column(modifier = Modifier.padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(22.dp))
-            SectionTitle("我的空间", "统一资料库 · 下一步")
+            SectionTitle("我的空间", "统一资料库 · 本机保存")
             Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 QuickTile("收藏", R.drawable.ic_bookmarks, Modifier.weight(1f))
-                QuickTile("历史", R.drawable.ic_history, Modifier.weight(1f))
+                QuickTile(
+                    label = "历史",
+                    iconRes = R.drawable.ic_history,
+                    modifier = Modifier.weight(1f),
+                    subtitle = if (historyCount > 0) "$historyCount 条" else "暂无记录",
+                    onClick = onOpenHistory,
+                )
                 QuickTile("下载", R.drawable.ic_arrow_down, Modifier.weight(1f))
-                QuickTile("设置", R.drawable.ic_settings_24, Modifier.weight(1f))
+                QuickTile(
+                    label = "设置",
+                    iconRes = R.drawable.ic_settings_24,
+                    modifier = Modifier.weight(1f),
+                    subtitle = "打开",
+                    onClick = onOpenSettings,
+                )
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "目前收藏、历史、下载仍分别保存在各来源内；统一资料库仍在规划中。",
+                text = "观看历史已统一记录在三原色本机，详情与阅读进度自动更新，点历史即可回到上次阅读；收藏、下载仍由各来源管理。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(22.dp))
-            SectionTitle("关于", "v0.9.0-alpha 公开版")
+            SectionTitle("关于", "v0.10.0-alpha 公开版")
             Spacer(Modifier.height(10.dp))
             Surface(
                 modifier = Modifier
@@ -946,7 +974,7 @@ private fun MineScreen(isBikaLoggedIn: Boolean, onOpenSettings: () -> Unit, onOp
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "v0.9.0-alpha · 个人爱好 · 非官方 · DeepSeek 人机协作 · 点击查看声明与来源",
+                        "v0.10.0-alpha · 个人爱好 · 非官方 · DeepSeek 人机协作 · 点击查看声明与来源",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1060,11 +1088,21 @@ private fun SourceCard(
 }
 
 @Composable
-private fun QuickTile(label: String, iconRes: Int, modifier: Modifier = Modifier) {
+private fun QuickTile(
+    label: String,
+    iconRes: Int,
+    modifier: Modifier = Modifier,
+    subtitle: String = "规划中",
+    onClick: (() -> Unit)? = null,
+) {
     Surface(
-        modifier = modifier,
+        modifier = if (onClick != null) {
+            modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick)
+        } else {
+            modifier
+        },
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = if (onClick != null) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
             modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp),
@@ -1073,20 +1111,20 @@ private fun QuickTile(label: String, iconRes: Int, modifier: Modifier = Modifier
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = label,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (onClick != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(22.dp),
             )
             Spacer(Modifier.height(5.dp))
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (onClick != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = "规划中",
+                text = subtitle,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.outline,
+                color = if (onClick != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                 textAlign = TextAlign.Center,
             )
         }

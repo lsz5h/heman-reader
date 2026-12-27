@@ -240,7 +240,11 @@ internal fun UnifiedMangaReader(
 
     // Remember the last page for this work (JM album / Pixiv manga id).
     LaunchedEffect(progressKey, currentPage, total) {
-        if (total > 0) UnifiedRouting.setReaderProgress(progressKey, currentPage.coerceIn(1, total))
+        if (total > 0) {
+            val safePage = currentPage.coerceIn(1, total)
+            UnifiedRouting.setReaderProgress(progressKey, safePage)
+            UnifiedRouting.updateWatchHistoryProgress(progressKey, safePage, total)
+        }
     }
 
     // Follow the active layout's real position. Pager and LazyColumn keep their
