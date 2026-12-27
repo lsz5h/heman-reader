@@ -65,7 +65,7 @@
 
 ## 5. 本项目自身
 
-- 公开仓库位置（开发中，目前为私有）：规划后的仓库名为 `heman-reader`；是否公开及何时公开由作者决定。
+- 公开仓库：<https://github.com/lsz5h/heman-reader>。本项目新增/修改代码按 GPL-3.0 发布；上游许可见各节。仓库不包含第三方 Web bundle、APK、签名密钥或任何用户数据；需要本地准备 web 资源才能产出完整功能 APK。
 - 当前源码快照版本：`v0.5.0-alpha`；公开仓库：<https://github.com/lsz5h/heman-reader>。
 - 许可：Heman 作者对 BIKA 的新增/修改代码按 **GPL-3.0** 发布，详见 [LICENSE](../LICENSE) 与 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。
 - 目前仓库**不包含**第三方 Web bundle、APK、签名密钥、账号 token 或任何用户数据。关于哪些内容不能随手转发，见 [README](../README.md) 和 [docs/BUILDING.md](BUILDING.md)。

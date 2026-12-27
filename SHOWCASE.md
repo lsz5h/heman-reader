@@ -7,6 +7,8 @@
 
 *当前开发快照：`v0.5.0-alpha`（仍在迭代中，不代表最终形态）。*
 
+**公开源码仓库：** <https://github.com/lsz5h/heman-reader>
+
 ---
 
 ## 为什么要做它
