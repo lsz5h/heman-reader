@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -155,6 +156,7 @@ fun NativeSettingsCenter(
     onOpenBikaSettings: () -> Unit,
     onOpenJmSource: () -> Unit,
     onOpenPixivSettings: () -> Unit,
+    onOpenAbout: () -> Unit,
 ) {
     var resultLimit by remember { mutableStateOf(UnifiedRouting.searchResultLimit) }
     val jmHost = UnifiedRouting.selectedJmHost
@@ -276,7 +278,7 @@ fun NativeSettingsCenter(
                 onClick = onOpenPixivSettings,
             )
 
-            SettingsSection("关于", "v0.4 原生阅读与设置")
+            SettingsSection("关于", "v0.5.0-alpha 公开版")
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -286,12 +288,20 @@ fun NativeSettingsCenter(
                     Text("合漫 · 三源合一", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "基于 BIKA 1.11.28 · JMComic3 2.0.26 · Pixiv Viewer 1.6\n原生搜索、原生详情、Pixiv 图片查看器、JM 原生条漫阅读器。\n非官方整合测试版。",
+                        "基于 BIKA 1.11.28 · Pixiv Viewer（web 1.25.5）· 本地准备的 JMComic3 2.0.26 Web 资源\n个人爱好 · 非官方 · 非商业 · DeepSeek 人机协作开发。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
+            Spacer(Modifier.height(8.dp))
+            SettingsActionCard(
+                title = "关于与开源声明",
+                subtitle = "个人爱好项目、制作基础、DeepSeek 协作、第三方许可与内容提示；查看全部来源链接。",
+                badge = "必读",
+                badgeColor = MaterialTheme.colorScheme.primary,
+                onClick = onOpenAbout,
+            )
             Spacer(Modifier.height(14.dp))
             Text(
                 "说明：统一壳的原生选项（搜索数量、JM/Pixiv 线路）已在此页生效；哔咔完整设置已是原生页面，JM/Pixiv 的大量细项暂时仍由各自源页面承载。后续可按同一分类逐项搬到原生设置适配器。",
@@ -472,6 +482,208 @@ fun NativeRoutingCenter(
             Spacer(Modifier.height(12.dp))
             Text(
                 "备注：Pixiv 的图片代理节点（例如 i.pixiv.re）目前沿用 Viewer 默认值；这里管理的是 API 节点。JM 切换线路后如果登录态失效，需要回 JM 源重新登录。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(28.dp))
+        }
+    }
+}
+
+/**
+ * v0.5.0-alpha in-app statement. Keep this readable outside the source repo:
+ * the APK itself should tell people what the project is (and is not).
+ */
+@Composable
+fun AboutLegalScreen(onBack: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
+    val bikaAccent = Color(0xFFE9548A)
+    val jmAccent = Color(0xFFFF8A3D)
+    val pixivAccent = Color(0xFF0E9BF0)
+    val aiAccent = Color(0xFF6D6AF0)
+    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        SettingsTopBar("关于与开源声明", onBack)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Text(
+                        "合漫 · Heman",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Black,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "非官方 · 非商业 · 个人爱好项目",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "这是一个高中生利用课余时间做的 Android 实验：试着把三个内容来源放进一个更顺手、更统一的界面。没有公司、没有团队、没有融资，也不是为了替代或冒充任何原软件。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                    )
+                }
+            }
+
+            SettingsSection("基于什么制作", "站在开源项目的肩膀上")
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Column(modifier = Modifier.padding(15.dp)) {
+                    Text(
+                        "• 宿主与原生基础：BIKA v1.11.28（GPL-3.0）\n  开源第三方哔咔 Android 客户端。哔咔的账号、原生阅读器、下载、DNS 等功能来自 BIKA 原作者与贡献者。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "• Pixiv 模块：Pixiv Viewer（MIT）\n  上游参考提交 3ec50be7，Copyright (c) 2023 Yumine Sakura。Web 客户端仅在本地准备，不随源码仓库分发。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "• JM 模块：作者本地准备的 JMComic3 2.0.26 Web 资源\n  去掉了启动更新/广告后嵌入 WebView；搜索、详情、取页与切片还原用 Kotlin 原生实现。第三方 bundle 不随源码仓库分发，也不代表已取得其源代码授权。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "• Heman 自己的部分：统一搜索、历史、原生详情/阅读器、设置与线路入口、图标与文档，由作者与 AI 协作完成，按 GPL-3.0 发布。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "产品与交互参考：Kotatsu、Mihon、Pix-EzViewer 的公开 README（只参考设计，不复制代码）。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            SettingsSection("DeepSeek 人机协作", "AI 是工具，作者负责取舍与结果")
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Column(modifier = Modifier.padding(15.dp)) {
+                    Text(
+                        "本项目在 DeepSeek Harness 中，由作者与 DeepSeek 驱动的编码智能体协作完成。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "DeepSeek 参与读代码、实现、接口侦查、调试、测试方案、架构与文档整理，以及图标素材制作。作者负责提出目标、体验取舍、真机测试、资源使用决定和最终发布。\n\nAI 会犯错，生成结果不等于正确。DeepSeek 是本次开发使用的 AI 工具，不是出资方、官方背书方或版权共有人。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            SettingsSection("内容、商标与适龄提示", "本应用不托管任何内容")
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Column(modifier = Modifier.padding(15.dp)) {
+                    Text(
+                        "本应用仅为客户端整合与界面实验，不生产、不存储、不销售、不代理任何漫画、插画或小说内容。所有内容与商标属于其各自权利人。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "本应用与 Bika、JMComic3、Pixiv、Pixiv Viewer、HibiAPI 及 DeepSeek 均无隶属、合作或官方背书关系。\n\n部分上游来源面向成年人。请自行确认已达到所在地法定成年年龄并遵守当地法律；继续使用即表示你理解并承担相应责任。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            SettingsSection("公开链接与致谢", "点击在浏览器打开")
+            SettingsActionCard(
+                title = "BIKA（哔咔原生宿主）",
+                subtitle = "github.com/shizq123/BIKA · GPL-3.0 开源第三方客户端",
+                badge = "GitHub",
+                badgeColor = bikaAccent,
+                onClick = { uriHandler.openUri("https://github.com/shizq123/BIKA") },
+            )
+            Spacer(Modifier.height(8.dp))
+            SettingsActionCard(
+                title = "Pixiv Viewer",
+                subtitle = "github.com/asadahimeka/pixiv-viewer-app · MIT · 参考提交 3ec50be7",
+                badge = "GitHub",
+                badgeColor = pixivAccent,
+                onClick = { uriHandler.openUri("https://github.com/asadahimeka/pixiv-viewer-app") },
+            )
+            Spacer(Modifier.height(8.dp))
+            SettingsActionCard(
+                title = "HibiAPI",
+                subtitle = "github.com/mixmoe/HibiAPI · 公开 Pixiv API 实现（Apache-2.0）",
+                badge = "致谢",
+                badgeColor = pixivAccent,
+                onClick = { uriHandler.openUri("https://github.com/mixmoe/HibiAPI") },
+            )
+            Spacer(Modifier.height(8.dp))
+            SettingsActionCard(
+                title = "DeepSeek",
+                subtitle = "www.deepseek.com · 本次开发使用的 AI 工具（DeepSeek Harness）",
+                badge = "AI",
+                badgeColor = aiAccent,
+                onClick = { uriHandler.openUri("https://www.deepseek.com/") },
+            )
+            Spacer(Modifier.height(8.dp))
+            SettingsActionCard(
+                title = "Heman 项目源码",
+                subtitle = "github.com/lsz5h/heman-reader · 个人爱好 · 非官方整合",
+                badge = "GitHub",
+                badgeColor = jmAccent,
+                onClick = { uriHandler.openUri("https://github.com/lsz5h/heman-reader") },
+            )
+
+            SettingsSection("版本与许可", "Heman v0.5.0-alpha")
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Column(modifier = Modifier.padding(15.dp)) {
+                    Text(
+                        "Heman v0.5.0-alpha · 2026\n原生宿主：BIKA v1.11.28\nPixiv Web 客户端：Pixiv Viewer（web 包 1.25.5 / 参考提交 3ec50be7）\nJM：本地准备的 JMComic3 2.0.26 Web bundle",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "许可：Heman 新增/修改代码为 GPL-3.0；BIKA 为 GPL-3.0；Pixiv Viewer 为 MIT（Copyright (c) 2023 Yumine Sakura）；HibiAPI 为 Apache-2.0。第三方资源不随源代码仓库分发。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "如果这个项目能对你有一点点帮助，希望它首先被记住的是：一个学生因为好奇和喜欢，和 AI 一起认真做出来的小东西。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

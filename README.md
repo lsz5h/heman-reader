@@ -8,7 +8,7 @@
 
 BIKA（哔咔） · JMComic3 · Pixiv Viewer
 
-非官方、社区驱动的整合项目 · 当前版本 **v0.4.2-alpha**
+非官方、社区驱动的个人爱好项目 · 当前版本 **v0.5.0-alpha**
 
 </div>
 
@@ -49,7 +49,7 @@ Heman 是在 **DeepSeek Harness** 中借助 DeepSeek 驱动的编码智能体完
 
 > **Adult-content notice / 适龄提示：** Some upstream sources (BIKA and JMComic3) are services intended for adults. Heman does not produce, host or sell content. Links in the source docs are for attribution only; do not access them if you are not legally an adult in your jurisdiction. / 部分上游来源面向成年人；本仓库不托管、不生产任何内容，来源链接仅供说明，请自行遵守所在地法律。
 
-## Feature status (v0.4.2-alpha)
+## Feature status (v0.5.0-alpha)
 
 ### Working / implemented in source
 
@@ -70,6 +70,8 @@ Heman 是在 **DeepSeek Harness** 中借助 DeepSeek 驱动的编码智能体完
   - Pixiv HibiAPI node list (auto or manual, persisted, used by native search/detail and synced to the WebView);
   - Bika's native DNS direct/split-routing settings page as its entry point.
 - **New launcher icon**: radial clock-style 120° thirds (12/4/8 o’clock) in red/yellow/blue with the three source icons clipped into their sectors.
+- **In-app declaration screen (v0.5.0-alpha)**: 我的 → 关于 card / 设置中心 → 关于与开源声明; includes hobby/non-commercial/unofficial statement, source/license credits, DeepSeek human–AI collaboration disclosure, adult-content notice and clickable upstream links.
+- **Suggested search keywords (v0.5.0-alpha)**: quick chips on the empty search screen start a unified search immediately.
 
 ### Known gaps / roadmap
 
@@ -201,3 +203,11 @@ Heman is an **unofficial**, non-commercial personal hobby project. It is not aff
 ## License
 
 Heman’s modifications to Bika are released under **GNU GPL v3.0** (see [LICENSE](LICENSE)). Third-party components retain their own licenses; read [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) before redistributing builds or assets.
+
+## Keywords / 搜索关键词
+
+> 便于在其他地方找到本项目；不表示官方关联、授权或内容推荐。
+
+**中文：** 合漫、Heman、Android 漫画阅读器、漫画浏览器、插画阅读器、多源阅读器、漫画聚合、统一搜索、原生阅读器、哔咔、Pica、BIKA、JMComic3、JMComic、Pixiv、Pixiv Viewer、Jetpack Compose、Material You、个人爱好项目、非官方、DeepSeek 人机协作。
+
+**English:** Heman, 合漫, Android manga reader, comic reader, illustration viewer, multi-source reader, unified search, open-source hobby project, Kotlin, Jetpack Compose, Material You, Bika, Pica, JMComic3, Pixiv Viewer, AI-assisted development, DeepSeek Harness.

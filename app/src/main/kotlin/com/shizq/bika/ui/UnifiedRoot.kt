@@ -94,7 +94,7 @@ private val JmAccent = ComposeColor(0xFFFF8A3D)
 private val PixivAccent = ComposeColor(0xFF0E9BF0)
 
 /**
- * 合漫 v0.3 的根界面。
+ * 合漫 v0.5.0-alpha 的根界面。
  *
  * - 哔咔 Tab 仍是原封不动的 BIKA Compose 界面，导航栈保存在 [AppState] 中跨 Tab 保留。
  * - JM / Pixiv 各自只创建一个 WebView，放在 [webViews] 里跨 Tab 复用；切走只脱离父容器并
@@ -115,6 +115,7 @@ fun UnifiedRoot(
     var nativeDetail by remember { mutableStateOf<UnifiedSearchItem?>(null) }
     // "settings" | "routing" | null — a native overlay above the current tab.
     var nativeOverlay by remember { mutableStateOf<String?>(null) }
+    var aboutFromSettings by remember { mutableStateOf(false) }
     // Bika's detail/reader is already a full native graph. When opened from
     // unified search, a host back handler returns to the search page instead
     // of dropping the user into Bika's own navigation history.
@@ -220,6 +221,8 @@ fun UnifiedRoot(
                     item = detailItem,
                     onBack = { nativeDetail = null },
                 )
+            } else if (overlay == "about") {
+                AboutLegalScreen(onBack = { nativeOverlay = if (aboutFromSettings) "settings" else null })
             } else if (overlay == "routing") {
                 NativeRoutingCenter(
                     onBack = { nativeOverlay = "settings" },
@@ -254,6 +257,10 @@ fun UnifiedRoot(
                         nativeOverlay = null
                         pixivWebView().loadUrl("https://localhost/setting")
                         selectedTab = PIXIV_SOURCE_TAB
+                    },
+                    onOpenAbout = {
+                        aboutFromSettings = true
+                        nativeOverlay = "about"
                     },
                 )
             } else when (selectedTab) {
@@ -297,6 +304,10 @@ fun UnifiedRoot(
                 TAB_MINE -> MineScreen(
                     isBikaLoggedIn = isLoggedIn,
                     onOpenSettings = { nativeOverlay = "settings" },
+                    onOpenAbout = {
+                        aboutFromSettings = false
+                        nativeOverlay = "about"
+                    },
                 )
                 BIKA_SOURCE_TAB -> {
                     Column(
@@ -805,7 +816,7 @@ private fun SourcesHubScreen(
 }
 
 @Composable
-private fun MineScreen(isBikaLoggedIn: Boolean, onOpenSettings: () -> Unit) {
+private fun MineScreen(isBikaLoggedIn: Boolean, onOpenSettings: () -> Unit, onOpenAbout: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -913,15 +924,18 @@ private fun MineScreen(isBikaLoggedIn: Boolean, onOpenSettings: () -> Unit) {
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "目前收藏、历史、下载仍分别保存在各来源内；v0.3 先把搜索和导航统一，资料库聚合随后接入。",
+                text = "目前收藏、历史、下载仍分别保存在各来源内；统一资料库仍在规划中。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(22.dp))
-            SectionTitle("关于", "v0.3 原生搜索版")
+            SectionTitle("关于", "v0.5.0-alpha 公开版")
             Spacer(Modifier.height(10.dp))
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .clickable(onClick = onOpenAbout),
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
@@ -933,13 +947,13 @@ private fun MineScreen(isBikaLoggedIn: Boolean, onOpenSettings: () -> Unit) {
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "基于 BIKA 1.11.28 · JMComic3 2.0.26 · Pixiv Viewer 1.6",
+                        "基于 BIKA 1.11.28 · JMComic3 2.0.26 · Pixiv Viewer（web 1.25.5）",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "v0.3a 测试版 · 功能底栏 · 原生统一搜索 · 非官方整合",
+                        "v0.5.0-alpha · 个人爱好 · 非官方 · DeepSeek 人机协作 · 点击查看声明与来源",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -947,7 +961,7 @@ private fun MineScreen(isBikaLoggedIn: Boolean, onOpenSettings: () -> Unit) {
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                "功能入口：首页 / 搜索 / 我的。哔咔、JM、Pixiv 现在都是来源，可从首页卡片或搜索进入。",
+                "功能入口：首页 / 搜索 / 我的。哔咔、JM、Pixiv 都是来源。本项目为个人非商业爱好项目，不代表任何官方立场。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1077,7 +1091,7 @@ private fun QuickTile(label: String, iconRes: Int, modifier: Modifier = Modifier
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = "v0.3",
+                text = "规划中",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.outline,
                 textAlign = TextAlign.Center,

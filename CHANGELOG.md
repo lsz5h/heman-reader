@@ -1,6 +1,13 @@
 # Changelog
 
-This is an early source repository. Versions before `v0.4.2-alpha` were developed locally and are recorded here for context; only the `v0.4.2-alpha` snapshot is published in this initial repository.
+This is an early source repository. Versions before `v0.4.2-alpha` were developed locally and are recorded here for context; the public source snapshot starts at `v0.5.0-alpha`.
+
+## v0.5.0-alpha — 2026-12-27 (public source snapshot; latest UI pending device verification)
+
+- Added the in-app **关于与开源声明** screen, reachable from 我的 → 关于 card and 设置中心 → 关于与开源声明: personal hobby / non-commercial / unofficial statement; what Heman is built on (BIKA, Pixiv Viewer, JMComic3 local bundle, Heman additions); DeepSeek Harness human–AI collaboration and roles; third-party licensing; adult-content and trademark cautions; clickable links to BIKA, Pixiv Viewer, HibiAPI, DeepSeek and the Heman repository.
+- Added suggested search keywords to the empty search screen (原神 / 初音ミク / 蔚蓝档案 / Fate / 葬送的芙莉莲 / 韩漫 / 同人) that immediately run the unified search.
+- Corrected the Pixiv Viewer attribution throughout the repository to **MIT** (Copyright (c) 2023 Yumine Sakura) and included its upstream license text; corrected HibiAPI attribution (Apache-2.0). No AGPL code is included.
+- Added docs/SOURCES.md, SHOWCASE.md, README hobby/AI-collaboration statement and GitHub repository topics/keywords.
 
 ## v0.4.2-alpha — 2026-12-27 (pending device verification)
 

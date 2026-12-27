@@ -35,7 +35,7 @@ Thanks for helping make Heman better. This project is an unofficial, experimenta
 
 Use the issue templates. Useful details:
 
-- Heman version (e.g. v0.4.2-alpha), Android version, device model and ABI.
+- Heman version (e.g. v0.5.0-alpha), Android version, device model and ABI.
 - Source and step: Home / Search / My / Settings / Routing → exact action → expected vs actual.
 - For source crashes/blank screens: source tab screenshot with sensitive data hidden; if possible a debug `adb logcat` snippet containing only relevant errors.
 

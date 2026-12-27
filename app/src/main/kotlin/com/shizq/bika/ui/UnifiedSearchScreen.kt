@@ -192,10 +192,40 @@ private fun SearchIntro(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "v0.3b 起，哔咔、JMComic3 和 Pixiv 的结果会在这一页同时出现，统一用原生卡片展示。哪一个源慢或失败都不会拖住另外两个。",
+                    text = "哔咔、JMComic3 和 Pixiv 的结果会在这一页同时出现，统一用原生卡片展示。哪一个源慢或失败都不会拖住另外两个。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
                 )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(
+            "试试这些关键词",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf("原神", "初音ミク", "蔚蓝档案", "Fate", "葬送的芙莉莲", "韩漫", "同人").forEach { keyword ->
+                Surface(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onPickHistory(keyword) },
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Text(
+                        keyword,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                        maxLines = 1,
+                    )
+                }
             }
         }
         if (recentSearches.isNotEmpty()) {
