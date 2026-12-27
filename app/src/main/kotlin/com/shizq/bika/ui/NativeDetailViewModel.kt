@@ -5,16 +5,25 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.shizq.bika.core.data.model.Chapter
+import com.shizq.bika.core.data.repository.ChapterRepository
+import com.shizq.bika.core.network.BikaDataSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import jakarta.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 sealed interface NativeDetailState {
     data object Loading : NativeDetailState
     data class Jm(val detail: JmAlbumDetail) : NativeDetailState
     data class Pixiv(val detail: PixivDetail) : NativeDetailState
+    data class Bika(
+        val detail: BikaUnifiedDetail,
+        val chapters: List<BikaUnifiedChapter>,
+    ) : NativeDetailState
     data class Error(val message: String) : NativeDetailState
 }
 
@@ -38,10 +47,36 @@ data class MangaPage(
     val url: String,
     val jmAlbumId: String? = null,
     val jmScrambleId: String? = null,
+    /** Empty string omits the Referer header (Bika CDN); Pixiv keeps its default. */
+    val imageReferer: String = "https://www.pixiv.net/",
+)
+
+data class BikaUnifiedDetail(
+    val id: String,
+    val title: String,
+    val author: String,
+    val description: String,
+    val coverUrl: String?,
+    val tags: List<String>,
+    val categories: List<String>,
+    val chapterCount: Int,
+    val pagesCount: Int,
+    val finished: Boolean,
+    val chineseTeam: String,
+)
+
+data class BikaUnifiedChapter(
+    val id: String,
+    val order: Int,
+    val title: String,
+    val updatedAt: String,
 )
 
 @HiltViewModel
-class NativeDetailViewModel @Inject constructor() : ViewModel() {
+class NativeDetailViewModel @Inject constructor(
+    private val bika: BikaDataSource,
+    private val chapterRepository: ChapterRepository,
+) : ViewModel() {
     var state by mutableStateOf<NativeDetailState>(NativeDetailState.Loading)
         private set
     var reader by mutableStateOf<NativeReaderState>(NativeReaderState.Closed)
@@ -62,7 +97,7 @@ class NativeDetailViewModel @Inject constructor() : ViewModel() {
                 when (item.source) {
                     UnifiedSource.JM -> NativeDetailState.Jm(jmClient.album(item.id))
                     UnifiedSource.PIXIV -> NativeDetailState.Pixiv(pixivClient.illustDetail(item.id))
-                    UnifiedSource.BIKA -> NativeDetailState.Error("哔咔使用原生详情页")
+                    UnifiedSource.BIKA -> loadBika(item.id)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -120,8 +155,87 @@ class NativeDetailViewModel @Inject constructor() : ViewModel() {
         }
     }
 
+    /**
+     * Bika chapter pages go through the same unified reader as JM/Pixiv.
+     * The detail is fetched through Bika's authenticated native data source;
+     * only the presentation layer is unified here.
+     */
+    fun openBikaChapter(comicId: String, comicTitle: String, chapter: BikaUnifiedChapter) {
+        readerJob?.cancel()
+        reader = NativeReaderState.Loading
+        readerJob = viewModelScope.launch {
+            reader = try {
+                val allPages = mutableListOf<MangaPage>()
+                var apiPage = 1
+                var totalApiPages = 1
+                while (apiPage <= totalApiPages && apiPage <= 200) {
+                    val response = bika.getChapterPages(comicId, chapter.order, apiPage)
+                    val pageData = response.imagePages
+                    totalApiPages = pageData.pages.coerceAtLeast(1)
+                    val mapped = pageData.docs
+                        .map { it.media.originalImageUrl }
+                        .filter { it.startsWith("http") }
+                        .mapIndexed { index, url ->
+                            MangaPage(
+                                page = allPages.size + index + 1,
+                                url = url,
+                                imageReferer = "",
+                            )
+                        }
+                    allPages += mapped
+                    if (pageData.docs.isEmpty() || mapped.isEmpty()) break
+                    apiPage += 1
+                }
+                if (allPages.isEmpty()) throw IllegalStateException("这一话没有取到可显示的页面")
+                NativeReaderState.Manga(
+                    title = listOf(comicTitle, chapter.title).filter { it.isNotBlank() }.joinToString(" · "),
+                    pages = allPages,
+                    progressKey = "bika:$comicId:${chapter.order}",
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                NativeReaderState.Error(e.message?.takeIf { it.isNotBlank() } ?: "取页失败")
+            }
+        }
+    }
+
     fun closeReader() {
         readerJob?.cancel()
         reader = NativeReaderState.Closed
     }
+
+    private suspend fun loadBika(id: String): NativeDetailState = coroutineScope {
+        val detailDeferred = async { bika.getComicDetails(id) }
+        val chaptersDeferred = async {
+            runCatching { chapterRepository.getAllChapters(id) }.getOrDefault(emptyList())
+        }
+        val raw = detailDeferred.await().comic
+        val chapters = chaptersDeferred.await().map(Chapter::toUnifiedBikaChapter)
+        val cover = raw.thumb.originalImageUrl.takeIf { it.isNotBlank() && !it.endsWith("static/") }
+        NativeDetailState.Bika(
+            detail = BikaUnifiedDetail(
+                id = raw.id.ifBlank { id },
+                title = raw.title.ifBlank { "未命名作品" },
+                author = raw.author.ifBlank { "未知作者" },
+                description = raw.description
+                    .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
+                    .replace(Regex("<[^>]+>"), "")
+                    .replace("&nbsp;", " ")
+                    .replace("&amp;", "&")
+                    .trim(),
+                coverUrl = cover,
+                tags = raw.tags,
+                categories = raw.categories,
+                chapterCount = if (chapters.isNotEmpty()) chapters.size else raw.epsCount,
+                pagesCount = raw.pagesCount,
+                finished = raw.finished,
+                chineseTeam = raw.chineseTeam,
+            ),
+            chapters = chapters,
+        )
+    }
 }
+
+private fun Chapter.toUnifiedBikaChapter(): BikaUnifiedChapter =
+    BikaUnifiedChapter(id = id, order = order, title = title, updatedAt = updatedAt)

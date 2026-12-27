@@ -1,8 +1,10 @@
 package com.shizq.bika.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,9 +44,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +79,7 @@ fun NativeDetailScreen(
     onBack: () -> Unit,
     viewModel: NativeDetailViewModel = hiltViewModel(),
 ) {
+    var selectedBikaChapterOrder by rememberSaveable(item.source.name, item.id) { mutableIntStateOf(0) }
     LaunchedEffect(item.source, item.id) {
         viewModel.load(item)
     }
@@ -130,6 +135,46 @@ fun NativeDetailScreen(
                             "原画廊模式 · 查看 ${d.pageUrls.size} 页"
                         },
                         onAction = { viewModel.openReader(item) },
+                        onBack = onBack,
+                    )
+                }
+                is NativeDetailState.Bika -> {
+                    val d = detail.detail
+                    val selectedChapter = detail.chapters
+                        .firstOrNull { it.order == selectedBikaChapterOrder }
+                        ?: detail.chapters.firstOrNull { it.order == 1 }
+                        ?: detail.chapters.firstOrNull()
+                    val resumePage = selectedChapter?.let {
+                        UnifiedRouting.readerProgress("bika:${item.id}:${it.order}")
+                    } ?: 1
+                    DetailContent(
+                        sourceLabel = "哔咔 BIKA",
+                        title = d.title,
+                        author = listOf(d.author, d.chineseTeam).filter { it.isNotBlank() }.distinct().joinToString(" · "),
+                        meta = listOf(
+                            if (d.finished) "已完结" else "连载中",
+                            "共 ${d.chapterCount} 话",
+                            if (d.pagesCount > 0) "${d.pagesCount} 页" else null,
+                        ).filterNotNull().joinToString(" · "),
+                        tags = (d.tags + d.categories).distinct(),
+                        description = d.description,
+                        coverUrl = d.coverUrl,
+                        iconRes = R.drawable.ic_bika,
+                        accent = DetailBikaAccent,
+                        actionLabel = when {
+                            selectedChapter == null -> "暂无可读章节"
+                            resumePage > 1 -> "继续阅读 · ${selectedChapter.title}"
+                            else -> "开始阅读 · ${selectedChapter.title}"
+                        },
+                        actionEnabled = selectedChapter != null,
+                        chapters = detail.chapters,
+                        selectedChapterOrder = selectedChapter?.order,
+                        onSelectChapter = { selectedBikaChapterOrder = it.order },
+                        onAction = {
+                            if (selectedChapter != null) {
+                                viewModel.openBikaChapter(item.id, d.title, selectedChapter)
+                            }
+                        },
                         onBack = onBack,
                     )
                 }
@@ -217,6 +262,10 @@ private fun DetailContent(
     actionLabel: String,
     onAction: () -> Unit,
     onBack: () -> Unit,
+    actionEnabled: Boolean = true,
+    chapters: List<BikaUnifiedChapter> = emptyList(),
+    selectedChapterOrder: Int? = null,
+    onSelectChapter: (BikaUnifiedChapter) -> Unit = {},
 ) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -232,6 +281,7 @@ private fun DetailContent(
                 ) {
                     Button(
                         onClick = onAction,
+                        enabled = actionEnabled,
                         modifier = Modifier.fillMaxWidth().height(52.dp),
                         shape = RoundedCornerShape(18.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
@@ -325,6 +375,65 @@ private fun DetailContent(
                         }
                     }
                 }
+                if (chapters.isNotEmpty()) {
+                    Spacer(Modifier.height(20.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            "章节目录",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Text(
+                            "共 ${chapters.size} 话 · 选择后从底部按钮进入",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    chapters.sortedBy { it.order }.chunked(2).forEach { rowChapters ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            rowChapters.forEach { chapter ->
+                                val isSelected = chapter.order == selectedChapterOrder
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { onSelectChapter(chapter) },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (isSelected) accent.copy(alpha = 0.16f)
+                                    else MaterialTheme.colorScheme.surfaceContainerLow,
+                                    border = if (isSelected) BorderStroke(1.5.dp, accent) else null,
+                                ) {
+                                    Column(modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp)) {
+                                        Text(
+                                            chapter.title.ifBlank { "第 ${chapter.order} 话" },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) accent else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            "第 ${chapter.order} 话",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                            if (rowChapters.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
                 Spacer(Modifier.height(20.dp))
                 Text(
                     "简介",
@@ -345,7 +454,7 @@ private fun DetailContent(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
                     Text(
-                        "这一页由 Kotlin 原生界面展示，元数据直接来自来源接口；只有阅读器取页失败时才会提供回原网页的备用入口。",
+                        "三个来源的详情页统一由 Kotlin 原生界面展示，元数据直接来自各自来源接口；进入阅读后返回会回到这里，不会跳去原应用的首页。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(14.dp),

@@ -6,12 +6,14 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.shizq.bika.core.model.SortOrder
+import com.shizq.bika.core.datastore.UserPreferencesDataSource
 import com.shizq.bika.core.network.BikaDataSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import jakarta.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 
 /** All sources rendered by the native unified search page. */
 enum class UnifiedSource { BIKA, JM, PIXIV }
@@ -25,6 +27,12 @@ data class UnifiedSearchItem(
     val coverUrl: String? = null,
     val category: String? = null,
     val mediaKind: String? = null,
+    /** Pixiv content-preference metadata used by the native source filter. */
+    val authorId: String? = null,
+    val isR18: Boolean = false,
+    val isR18g: Boolean = false,
+    val isAiGenerated: Boolean = false,
+    val tags: List<String> = emptyList(),
 )
 
 data class SourceSearchState(
@@ -61,6 +69,7 @@ data class UnifiedSearchUiState(
 @HiltViewModel
 class UnifiedSearchViewModel @Inject constructor(
     private val bika: BikaDataSource,
+    private val userPreferences: UserPreferencesDataSource,
 ) : ViewModel() {
     var state by mutableStateOf(UnifiedSearchUiState())
         private set
@@ -154,6 +163,8 @@ class UnifiedSearchViewModel @Inject constructor(
 
     private suspend fun runBika(query: String) {
         val next = searchSource {
+            val blockedTags = userPreferences.userData.first().filter.blockedTags
+                .map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
             val response = bika.advancedSearch(
                 content = query,
                 categories = emptyList(),
@@ -162,7 +173,9 @@ class UnifiedSearchViewModel @Inject constructor(
             )
             SourceSearchState(
                 loading = false,
-                items = response.comics.docs.map { comic ->
+                items = response.comics.docs.filter { comic ->
+                    blockedTags.isEmpty() || comic.tags.none { it.trim().lowercase() in blockedTags }
+                }.map { comic ->
                     UnifiedSearchItem(
                         source = UnifiedSource.BIKA,
                         id = comic.id,

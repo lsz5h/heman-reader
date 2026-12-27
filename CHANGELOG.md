@@ -4,6 +4,14 @@
 
 This is an early source repository. Versions before `v0.4.2-alpha` were developed locally and are recorded here for context; the public source snapshot starts at `v0.5.0-alpha`.
 
+## v0.8.0-alpha — 2026-12-27 (truly unified shell: tabs, Bika detail, native content preferences; compiled, pending real-device verification)
+
+- **Search results redesigned for a manga-app feel:** each source now appears behind one of three equal horizontal category tabs (哔咔 / JMComic3 / Pixiv), with independent loading, error and total-count state. Results for the selected source use an adaptive poster grid instead of vertically stacking three long sections. The source selector stays visible while scrolling; slow sources no longer bury Pixiv below Bika/JM.
+- **Bika unified detail/reader flow:** Bika search results no longer navigate into Bika's native graph. They open the shared Kotlin `NativeDetailScreen` with the same hero cover/author/meta/tags/synopsis/bottom-action template as JM/Pixiv, plus a native chapter catalogue. Selecting a chapter loads its pages through Bika's authenticated `BikaDataSource` and reuses `UnifiedMangaReader` (mode/progress/eye-care/cache). Exiting a reader returns to the same unified detail; exiting detail returns to the unified search tab, never to Bika's native Dashboard/home.
+- **Native content preferences instead of appearance links:** removed the three "source settings" shortcuts (Bika full settings, JM source settings, Pixiv Viewer settings) from the settings centre. Added native Bika blocked-tag management (shared with Bika's existing blocked-tag store and applied to unified Bika search), plus native Pixiv visibility filters (R-18 / R-18G with confirmation, AI-generated works), tag blacklist and artist-ID blacklist. Pixiv filters apply to native search and are mirrored to the embedded viewer's `PXV_CNT_SHOW`, `PXV_B_TAGS`, `PXV_B_UIDS` when open. Routing and result limits remain native.
+- **Reader plumbing for Bika:** `MangaPage` gained an optional image Referer (Bika CDN pages omit the Pixiv proxy Referer); plain page loading remains compatible with Pixiv manga. Bika chapter progress keys are `bika:<comicId>:<order>`.
+- UI text/version bumped to v0.8.0-alpha. The new tabs/grid, Bika unified detail and native preference screens are compile/CI verified only; no real-device pass has been recorded.
+
 ## v0.7.0-alpha — 2026-12-27 (native reader parity + navigation; compiled, pending real-device verification)
 
 - Replaced the bare JM/Pixiv-manga vertical list with a new **UnifiedMangaReader** that follows Bika's reading-surface patterns: immersive fullscreen with system bars synchronized to the controls, keep-screen-on, centre-tap menu toggle, direction-aware left/right tap zones, hidden-controls page badge and dark edge-to-edge pages.

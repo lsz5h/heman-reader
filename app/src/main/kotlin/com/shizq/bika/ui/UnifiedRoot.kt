@@ -5,6 +5,7 @@ import android.app.DownloadManager
 import android.content.Context
 import android.graphics.Color
 import android.net.Uri
+import org.json.JSONObject
 import android.os.Environment
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -94,7 +95,7 @@ private val JmAccent = ComposeColor(0xFFFF8A3D)
 private val PixivAccent = ComposeColor(0xFF0E9BF0)
 
 /**
- * 三原色 v0.7.0-alpha 的根界面。
+ * 三原色 v0.8.0-alpha 的根界面。
  *
  * - 哔咔 Tab 仍是原封不动的 BIKA Compose 界面，导航栈保存在 [AppState] 中跨 Tab 保留。
  * - JM / Pixiv 各自只创建一个 WebView，放在 [webViews] 里跨 Tab 复用；切走只脱离父容器并
@@ -189,6 +190,13 @@ fun UnifiedRoot(
         wv.evaluateJavascript(js + "location.reload();", null)
     }
 
+    fun pixivLocalStoragePrefsJs(): String {
+        val contentSetting = "{\"r18\":${UnifiedRouting.pixivShowR18},\"r18g\":${UnifiedRouting.pixivShowR18g},\"ai\":${UnifiedRouting.pixivShowAi}}"
+        return "localStorage.setItem('PXV_CNT_SHOW',${JSONObject.quote(contentSetting)});" +
+            "localStorage.setItem('PXV_B_TAGS',${JSONObject.quote(UnifiedRouting.pixivBlockedTags.sorted().joinToString(","))});" +
+            "localStorage.setItem('PXV_B_UIDS',${JSONObject.quote(UnifiedRouting.pixivBlockedUids.sorted().joinToString(","))});"
+    }
+
     fun applyPixivBaseToOpenWebView(base: String?) {
         val wv = webViews["pixiv"] ?: return
         val js = if (base == null) {
@@ -196,7 +204,7 @@ fun UnifiedRoot(
         } else {
             "localStorage.setItem('HIBIAPI_BASE','${base.replace("'", "")}');"
         }
-        wv.evaluateJavascript(js + "location.reload();", null)
+        wv.evaluateJavascript(js + pixivLocalStoragePrefsJs() + "location.reload();", null)
     }
 
     val showBottomBar = selectedTab <= TAB_MINE && nativeDetail == null && nativeOverlay == null
@@ -253,19 +261,11 @@ fun UnifiedRoot(
                 NativeSettingsCenter(
                     onBack = { nativeOverlay = null },
                     onOpenRouting = { nativeOverlay = "routing" },
-                    onOpenBikaSettings = {
-                        nativeOverlay = null
-                        selectedTab = BIKA_SOURCE_TAB
-                        if (isLoggedIn) appState.navigator.navigate(ConnectedRoute.SettingsRoute)
-                    },
-                    onOpenJmSource = {
-                        nativeOverlay = null
-                        selectedTab = JM_SOURCE_TAB
-                    },
-                    onOpenPixivSettings = {
-                        nativeOverlay = null
-                        pixivWebView().loadUrl("https://localhost/setting")
-                        selectedTab = PIXIV_SOURCE_TAB
+                    onPixivPrefsChanged = {
+                        webViews["pixiv"]?.evaluateJavascript(
+                            pixivLocalStoragePrefsJs() + "location.reload();",
+                            null,
+                        )
                     },
                     onOpenAbout = {
                         aboutFromSettings = true
@@ -281,25 +281,9 @@ fun UnifiedRoot(
                 TAB_SEARCH -> UnifiedSearchScreen(
                     isBikaLoggedIn = isLoggedIn,
                     onOpenResult = { item ->
-                        when (item.source) {
-                            UnifiedSource.BIKA -> {
-                                appState.navigator.navigate(
-                                    ConnectedRoute.UnitedDetailRoute(
-                                        id = item.id,
-                                        previewCoverUrl = item.coverUrl.orEmpty(),
-                                        previewTitle = item.title,
-                                    )
-                                )
-                                selectedTab = BIKA_SOURCE_TAB
-                                bikaLaunchedFromSearch = true
-                            }
-                            UnifiedSource.JM -> {
-                                nativeDetail = item
-                            }
-                            UnifiedSource.PIXIV -> {
-                                nativeDetail = item
-                            }
-                        }
+                        // All three sources now open the same native detail/reader overlay.
+                        // Returning therefore lands back on this search tab, never inside Bika's native home.
+                        nativeDetail = item
                     },
                     onOpenBika = { selectedTab = BIKA_SOURCE_TAB },
                     onOpenWebSearch = { source, query ->
@@ -938,7 +922,7 @@ private fun MineScreen(isBikaLoggedIn: Boolean, onOpenSettings: () -> Unit, onOp
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(22.dp))
-            SectionTitle("关于", "v0.7.0-alpha 公开版")
+            SectionTitle("关于", "v0.8.0-alpha 公开版")
             Spacer(Modifier.height(10.dp))
             Surface(
                 modifier = Modifier
@@ -962,7 +946,7 @@ private fun MineScreen(isBikaLoggedIn: Boolean, onOpenSettings: () -> Unit, onOp
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "v0.7.0-alpha · 个人爱好 · 非官方 · DeepSeek 人机协作 · 点击查看声明与来源",
+                        "v0.8.0-alpha · 个人爱好 · 非官方 · DeepSeek 人机协作 · 点击查看声明与来源",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

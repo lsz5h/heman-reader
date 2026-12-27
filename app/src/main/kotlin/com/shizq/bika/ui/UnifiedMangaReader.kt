@@ -160,7 +160,7 @@ private object MangaPageRepository {
         return if (albumId != null && scrambleId != null) {
             JmPageLoader.load(albumId, scrambleId, JmPage(page.page, page.url))
         } else {
-            JmPageLoader.loadPlain(page.url)
+            JmPageLoader.loadPlain(page.url, page.imageReferer)
         }
     }
 

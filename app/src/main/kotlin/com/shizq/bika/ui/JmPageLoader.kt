@@ -49,14 +49,14 @@ internal object JmPageLoader {
     }
 
     /** Loads a normal (non-descrambled) manga page, e.g. a Pixiv manga page. */
-    fun loadPlain(url: String): ImageBitmap {
-        val request = Request.Builder()
+    fun loadPlain(url: String, referer: String = "https://www.pixiv.net/"): ImageBitmap {
+        val builder = Request.Builder()
             .url(url)
             .header("User-Agent", "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36")
-            .header("Referer", "https://www.pixiv.net/")
             .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
             .get()
-            .build()
+        if (referer.isNotBlank()) builder.header("Referer", referer)
+        val request = builder.build()
         val bytes = http.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("图片 HTTP ${response.code}")
             response.body.bytes()

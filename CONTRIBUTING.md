@@ -35,7 +35,7 @@ Thanks for helping make Sanyuanse better. This project is an unofficial, experim
 
 Use the issue templates. Useful details:
 
-- Sanyuanse version (e.g. v0.7.0-alpha), Android version, device model and ABI.
+- Sanyuanse version (e.g. v0.8.0-alpha), Android version, device model and ABI.
 - Source and step: Home / Search / My / Settings / Routing → exact action → expected vs actual.
 - For source crashes/blank screens: source tab screenshot with sensitive data hidden; if possible a debug `adb logcat` snippet containing only relevant errors.
 

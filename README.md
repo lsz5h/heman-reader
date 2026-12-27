@@ -8,7 +8,7 @@
 
 BIKA（哔咔） · JMComic3 · Pixiv Viewer
 
-非官方、社区驱动的个人爱好项目 · 当前版本 **v0.7.0-alpha**
+非官方、社区驱动的个人爱好项目 · 当前版本 **v0.8.0-alpha**
 
 </div>
 
@@ -49,26 +49,30 @@ Sanyuanse 是在 **DeepSeek Harness** 中借助 DeepSeek 驱动的编码智能�
 
 > **Adult-content notice / 适龄提示：** Some upstream sources (BIKA and JMComic3) are services intended for adults. Sanyuanse does not produce, host or sell content. Links in the source docs are for attribution only; do not access them if you are not legally an adult in your jurisdiction. / 部分上游来源面向成年人；本仓库不托管、不生产任何内容，来源链接仅供说明，请自行遵守所在地法律。
 
-## Feature status (v0.7.0-alpha)
+## Feature status (v0.8.0-alpha)
 
 ### Working / implemented in source
 
 - **One native shell**: bottom navigation is now `首页 / 搜索 / 我的` — brand names are content sources, not top-level destinations.
-- **Persistent source screens**: JM and Pixiv WebViews are kept alive across tab switches (history, scroll and login state survive); Bika uses its original native navigation.
-- **Native unified search**: a single query fans out to Bika, JM and Pixiv concurrently. Each source has its own loading / error / result section; partial success is allowed and each section can retry independently.
+- **Persistent source screens**: JM and Pixiv WebViews are kept alive across tab switches (history, scroll and login state survive); the full Bika native app remains available as its own source tab.
+- **Native unified search (v0.8 tabs + poster grid)**: a single query fans out to Bika, JM and Pixiv concurrently, then shows one source at a time behind **three horizontal category tabs** (哔咔 / JMComic3 / Pixiv). Each tab carries its own loading/error/count state; a slow source never pushes another to the bottom. Results use an adaptive two-column manga-style poster grid, and each source can be retried independently.
 - **Search history**: local, deduplicated, most-recent-first, up to 20 entries; tap to search again or clear the list.
-- **Native detail pages for JM and Pixiv**: no browser-style handoff when opening a search result.
-- **Shared native manga reader (v0.7.0-alpha)** for JM comics and Pixiv manga items, brought much closer to Bika's own reading surface:
+- **One native detail template for all three sources (v0.8)**: Bika search results now open the same Kotlin detail shell as JM/Pixiv instead of pushing into Bika's native navigation graph. Bika adds a native chapter catalogue to the shared template (chapter cards, selected state, resume label), while JM/Pixiv keep their source-specific metadata. Back from a reader returns to this detail; back again returns to the search result tab — never to Bika's native home.
+- **Shared native manga reader (v0.7+, now also Bika chapters)** for JM comics, Bika chapters and Pixiv manga items, brought much closer to Bika's own reading surface:
   - edge-to-edge dark page canvas, keep-screen-on, immersive system bars that show/hide together with the reader chrome;
   - tap-zone controls: centre toggles the controls, left/right areas turn pages (direction-aware for RTL); a floating page badge appears while the controls are hidden;
   - four layouts: **条漫 / webtoon continuous vertical**, **single page LTR**, **single page RTL**, **single page top-to-bottom**;
   - bottom scrubber slider, previous/next page buttons, jump-to-page dialog with validation, and a reading-settings bottom sheet;
   - reading mode, eye-care dim level and auto-scroll speed are persisted; auto-scroll (1–10 speed, removable HUD) is available in webtoon mode and pauses automatically at the end;
-  - per-work reading progress is saved and resumed for JM albums and Pixiv manga;
+  - per-work/per-chapter reading progress is saved and resumed for JM albums, Bika chapters and Pixiv manga;
   - decoded pages use a memory-bounded LRU cache and adjacent pages are prefetched, with in-flight request deduplication and per-page retry;
   - JM page-slice descrambling ported from the web client's own `scramble_image` algorithm.
 - **Pixiv gallery mode** for illustrations (`type=illust`): separate left/right paging viewer instead of the manga reader.
-- **Native settings hub** (`我的 → 设置中心`): search-result display cap per source is native and persisted; Bika's complete settings screen is reachable natively; Pixiv's `/setting` and JM source page are linked as their settings fallback.
+- **Native settings hub** (`我的 → 设置中心`, v0.8 preferences):
+  - search-result display cap per source (10/20/30) is native and persisted;
+  - **Bika content preference**: edit the shared Bika blocked-tag list natively (add/remove chips). Those tags are applied to unified Bika search results and remain the same list used by Bika's own feeds;
+  - **Pixiv content preferences**: R-18 / R-18G / AI-generated visibility with age confirmation for restricted switches, plus native tag blacklist and artist-ID blacklist fields. The same preferences are applied to native Pixiv search and mirrored into the bundled viewer's own local-storage keys when it is open;
+  - upstream theme, fonts, animation and other appearance pages are intentionally **not** linked from the native settings hub anymore. Only settings that affect what the unified app shows or reads belong here.
 - **Routing centre** (`设置中心 → 线路与分流中心`):
   - JM host list (auto or manual, persisted, used by native search/detail/pages and synced to the WebView);
   - Pixiv HibiAPI node list (auto or manual, persisted, used by native search/detail and synced to the WebView);
@@ -79,12 +83,12 @@ Sanyuanse 是在 **DeepSeek Harness** 中借助 DeepSeek 驱动的编码智能�
 
 ### Known gaps / roadmap
 
-- Bika search results still open Bika's own native detail/reader (the reference experience); full shared detail template across all three sources is future work.
-- JM/Pixiv settings are mostly still on their source pages, not yet individual native controls.
+- Bika's unified detail is reading-focused: likes, favourites, comments and downloads remain in Bika's full native source tab, not yet in the shared detail template.
+- JM's cross-cutting native preference is currently routing/host selection. Its web language, dark mode and dynamic image-source settings are source-page appearance/transport controls and are not duplicated in native settings yet; Pixiv's language/proxy/quality controls likewise stay source-specific.
 - Routing centre has manual selection and automatic fallback, but not live latency probing or “pick fastest automatically”.
 - Unified library (favourites / history / downloads) and cross-source progress are not implemented.
 - Pixiv novels are not part of the native reader yet; native image viewer has no pinch-zoom/save.
-- The unified reader's newest gestures, modes, auto-scroll and progress resume are compiled but still need real-device verification; Pixiv *illustrations* intentionally keep the simpler gallery viewer. Chapter-to-chapter continuation and double-page spreads are not yet ported from Bika.
+- The unified reader and v0.8 Bika detail/search/preferences UI are compiled and CI-checked but still need a recorded real-device pass; Pixiv *illustrations* intentionally keep the simpler gallery viewer. Automatic next-chapter continuation and double-page spreads are not yet ported from Bika.
 - Release/R8 build, versioned migrations and public release signing are not polished yet.
 - No third-party web bundle is included in this repository, so a fresh clone is a *source checkout*, not an out-of-the-box full app build until you follow [docs/BUILDING.md](docs/BUILDING.md#prepare-the-web-sources).
 
@@ -125,14 +129,15 @@ Most Sanyuanse-specific code lives in `app/src/main/kotlin/com/shizq/bika/ui/`:
 |---|---|
 | `UnifiedRoot.kt` | App-level scaffold, tabs, persistent WebViews, native overlays, settings/routing entry points |
 | `UnifiedSearchViewModel.kt` | Concurrent three-source search orchestration, per-source state, retry and search-history state |
+| `UnifiedPreferencesViewModel.kt` | Bridges Bika's persisted blocked-tag list into the unified native UI |
 | `UnifiedSearchClients.kt` | Native JM and Pixiv clients plus normalized search/detail models |
 | `UnifiedSearchScreen.kt` | Material 3 unified search UI |
 | `NativeDetailViewModel.kt` | Native detail/reader state machine |
-| `NativeDetailScreen.kt` | Native detail layout, reader dispatch and Pixiv gallery viewer |
-| `UnifiedMangaReader.kt` | Shared JM / Pixiv-manga reader: immersive controls, gesture zones, modes, progress, auto-scroll, eye-care veil and page cache |
+| `NativeDetailScreen.kt` | One native detail layout for Bika/JM/Pixiv, Bika chapter catalogue, reader dispatch and Pixiv gallery viewer |
+| `UnifiedMangaReader.kt` | Shared Bika/JM/Pixiv-manga reader: immersive controls, gesture zones, modes, progress, auto-scroll, eye-care veil and page cache |
 | `JmPageLoader.kt` | Native JM page download and slice-rearrangement decoder |
-| `UnifiedRouting.kt` | Unified-shell preferences (routing choices, result limit, search history, reader mode/dim/auto-speed/progress) |
-| `NativeSettingsScreen.kt` | Native settings hub and routing centre |
+| `UnifiedRouting.kt` | Unified-shell preferences (routing choices, result limit, search history, reader mode/dim/auto-speed/progress, Pixiv display filters/block lists) |
+| `NativeSettingsScreen.kt` | Native settings hub: routing centre, result caps, Bika/Pixiv content preferences, About/Legal |
 
 Sanyuanse-specific modifications to upstream Bika are intentionally small: `MainActivity.kt`, `BikaApp.kt`, manifest/resources, plus the files above. This initial public snapshot is based on upstream tag `v1.11.28`; compare it against that tag in a fresh upstream checkout to see the exact delta. Subsequent Sanyuanse changes are in `git log`.
 

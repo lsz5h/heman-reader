@@ -22,10 +22,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +47,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.shizq.bika.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -144,19 +149,18 @@ private fun SettingsActionCard(
 }
 
 /**
- * Native settings hub. It owns unified-shell settings natively and exposes
- * one categorized entry per source. Bika's full settings are already native;
- * the other two sources' settings pages remain their source of truth until
- * their individual options are bridged one by one.
+ * Native settings hub. v0.8 keeps only settings that change what the unified
+ * native app shows: source routing, result caps, Bika blocked
+ * tags and Pixiv visibility/blacklist preferences. Upstream theme, typography
+ * and animation pages are intentionally no longer linked from here.
  */
 @Composable
 fun NativeSettingsCenter(
     onBack: () -> Unit,
     onOpenRouting: () -> Unit,
-    onOpenBikaSettings: () -> Unit,
-    onOpenJmSource: () -> Unit,
-    onOpenPixivSettings: () -> Unit,
     onOpenAbout: () -> Unit,
+    onPixivPrefsChanged: () -> Unit = {},
+    prefsViewModel: UnifiedPreferencesViewModel = hiltViewModel(),
 ) {
     var resultLimit by remember { mutableStateOf(UnifiedRouting.searchResultLimit) }
     val jmHost = UnifiedRouting.selectedJmHost
@@ -175,7 +179,7 @@ fun NativeSettingsCenter(
                 .padding(horizontal = 16.dp),
         ) {
             Text(
-                "一个入口，管理三源线路、搜索显示和各源设置。",
+                "一个入口，管理三源线路、作品偏好与原生阅读显示。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
@@ -253,32 +257,12 @@ fun NativeSettingsCenter(
                 }
             }
 
-            SettingsSection("外观、阅读、下载与隐私", "各源设置")
-            SettingsActionCard(
-                title = "哔咔 BIKA 原生设置",
-                subtitle = "主题/夜间、文字大小、连续下拉追加、账号、下载配置、防截屏、标签屏蔽、日志等完整设置。",
-                badge = "原生",
-                badgeColor = Color(0xFFE9548A),
-                onClick = onOpenBikaSettings,
-            )
-            Spacer(Modifier.height(8.dp))
-            SettingsActionCard(
-                title = "JMComic3 源设置",
-                subtitle = "打开 JM 来源页，管理它自己的账号、界面和设置项目；源内值仍是唯一真相。",
-                badge = "网页源",
-                badgeColor = Color(0xFFFF8A3D),
-                onClick = onOpenJmSource,
-            )
-            Spacer(Modifier.height(8.dp))
-            SettingsActionCard(
-                title = "Pixiv Viewer 源设置",
-                subtitle = "直接打开 Pixiv 的设置页：主题、语言、下载、本地 API、图片代理等。",
-                badge = "网页源",
-                badgeColor = Color(0xFF0E9BF0),
-                onClick = onOpenPixivSettings,
+            NativeContentPreferences(
+                prefsViewModel = prefsViewModel,
+                onPixivPrefsChanged = onPixivPrefsChanged,
             )
 
-            SettingsSection("关于", "v0.7.0-alpha 公开版")
+            SettingsSection("关于", "v0.8.0-alpha 公开版")
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -304,7 +288,7 @@ fun NativeSettingsCenter(
             )
             Spacer(Modifier.height(14.dp))
             Text(
-                "说明：统一壳的原生选项（搜索数量、JM/Pixiv 线路）已在此页生效；哔咔完整设置已是原生页面，JM/Pixiv 的大量细项暂时仍由各自源页面承载。后续可按同一分类逐项搬到原生设置适配器。",
+                "说明：这里只保留会影响统一应用内容与阅读的设置。三源原应用的主题、字体、动画等外观项目不再搬入；来源账号登录与专属下载/评论功能仍在各来源自身入口中。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -312,6 +296,264 @@ fun NativeSettingsCenter(
         }
     }
 }
+
+@Composable
+private fun NativeContentPreferences(
+    prefsViewModel: UnifiedPreferencesViewModel,
+    onPixivPrefsChanged: () -> Unit,
+) {
+    val blockedTags by prefsViewModel.bikaBlockedTags.collectAsState()
+    var blockedInput by remember { mutableStateOf("") }
+    var showR18 by remember { mutableStateOf(UnifiedRouting.pixivShowR18) }
+    var showR18g by remember { mutableStateOf(UnifiedRouting.pixivShowR18g) }
+    var showAi by remember { mutableStateOf(UnifiedRouting.pixivShowAi) }
+    var tagsInput by remember {
+        mutableStateOf(UnifiedRouting.pixivBlockedTags.sorted().joinToString(", "))
+    }
+    var uidsInput by remember {
+        mutableStateOf(UnifiedRouting.pixivBlockedUids.sorted().joinToString(", "))
+    }
+    var restrictedWarning by remember { mutableStateOf<String?>(null) }
+
+    fun updatePixiv(
+        r18: Boolean = showR18,
+        r18g: Boolean = showR18g,
+        ai: Boolean = showAi,
+    ) {
+        showR18 = r18
+        showR18g = r18g
+        showAi = ai
+        UnifiedRouting.setPixivFilters(showR18 = r18, showR18g = r18g, showAi = ai)
+        onPixivPrefsChanged()
+    }
+
+    SettingsSection("作品偏好 · 哔咔", "屏蔽标签 · 与 BIKA 共用")
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                "被屏蔽标签的作品不会出现在统一搜索的哔咔分类里。这里编辑的是 BIKA 自己的标签屏蔽列表，不需要再去原设置页。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(10.dp))
+            if (blockedTags.isEmpty()) {
+                Text(
+                    "还没有屏蔽标签",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                blockedTags.sorted().chunked(3).forEach { rowTags ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        rowTags.forEach { tag ->
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .clickable { prefsViewModel.removeBikaBlockedTag(tag) },
+                                shape = RoundedCornerShape(11.dp),
+                                color = Color(0x22E9548A),
+                            ) {
+                                Text(
+                                    "#$tag  ×",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFFE9548A),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                                )
+                            }
+                        }
+                        repeat(3 - rowTags.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    "点一下标签即可移除屏蔽。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = blockedInput,
+                    onValueChange = { blockedInput = it },
+                    modifier = Modifier.weight(1f),
+                    label = { Text("添加要屏蔽的标签") },
+                    singleLine = true,
+                )
+                Spacer(Modifier.width(8.dp))
+                TextButton(
+                    onClick = {
+                        prefsViewModel.addBikaBlockedTag(blockedInput)
+                        blockedInput = ""
+                    },
+                    enabled = blockedInput.isNotBlank(),
+                ) { Text("添加") }
+            }
+        }
+    }
+
+    SettingsSection("作品偏好 · Pixiv", "原生搜索与内嵌网页共用")
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                "控制哪些作品出现在原生 Pixiv 搜索与已打开的 Pixiv Viewer 网页中；设置会同步到 Viewer 自己的偏好键。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(4.dp))
+            PreferenceSwitchRow(
+                title = "R-18 作品显示",
+                subtitle = "默认关闭；包含裸露内容或性描写，开启前会再次确认年龄。",
+                checked = showR18,
+                onCheckedChange = { enabled ->
+                    if (enabled) restrictedWarning = "R-18" else updatePixiv(r18 = false)
+                },
+            )
+            PreferenceSwitchRow(
+                title = "R-18G 作品显示",
+                subtitle = "默认关闭；包含血腥或令人不适的内容，请谨慎开启。",
+                checked = showR18g,
+                onCheckedChange = { enabled ->
+                    if (enabled) restrictedWarning = "R-18G" else updatePixiv(r18g = false)
+                },
+            )
+            PreferenceSwitchRow(
+                title = "AI 生成作品显示",
+                subtitle = "默认开启；关闭后，标记为 AI 生成的作品不会出现在结果里。",
+                checked = showAi,
+                onCheckedChange = { updatePixiv(ai = it) },
+            )
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(
+                value = tagsInput,
+                onValueChange = { tagsInput = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Pixiv 标签黑名单") },
+                placeholder = { Text("例如：R-18, AI生成") },
+                minLines = 2,
+                maxLines = 4,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "英文逗号、中文逗号或换行分隔；不区分大小写。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = {
+                    val clean = parsePreferenceList(tagsInput)
+                    UnifiedRouting.setPixivBlockedTags(clean)
+                    tagsInput = UnifiedRouting.pixivBlockedTags.sorted().joinToString(", ")
+                    onPixivPrefsChanged()
+                }) { Text("保存标签") }
+            }
+            OutlinedTextField(
+                value = uidsInput,
+                onValueChange = { uidsInput = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Pixiv 画师 ID 黑名单") },
+                placeholder = { Text("例如：123456, 789012") },
+                minLines = 1,
+                maxLines = 3,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "填写画师数字 ID，多个用逗号分隔。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = {
+                    val clean = parsePreferenceList(uidsInput)
+                    UnifiedRouting.setPixivBlockedUids(clean)
+                    uidsInput = UnifiedRouting.pixivBlockedUids.sorted().joinToString(", ")
+                    onPixivPrefsChanged()
+                }) { Text("保存画师") }
+            }
+            Text(
+                "这些是内容偏好，不是外观设置：下次搜索立即生效；已经打开过的 Pixiv 来源页会自动刷新以应用同一组过滤规则。",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+
+    val warning = restrictedWarning
+    if (warning != null) {
+        AlertDialog(
+            onDismissRequest = { restrictedWarning = null },
+            title = { Text("确认开启 $warning 作品显示？") },
+            text = {
+                Text(
+                    if (warning == "R-18G") {
+                        "请确认你已达到所在地法定成年年龄并自愿查看此类内容；R-18G 可能包含血腥或令人不适的画面，如感到不适请立即关闭。开启后会同时作用于原生 Pixiv 搜索和内嵌网页。"
+                    } else {
+                        "请确认你已达到所在地法定成年年龄，且查看此类内容不违反所在地法律法规。开启后会同时作用于原生 Pixiv 搜索和内嵌网页。"
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (warning == "R-18") updatePixiv(r18 = true) else updatePixiv(r18g = true)
+                    restrictedWarning = null
+                }) { Text("我已了解并开启") }
+            },
+            dismissButton = {
+                TextButton(onClick = { restrictedWarning = null }) { Text("取消") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun PreferenceSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+private fun parsePreferenceList(raw: String): Set<String> =
+    raw.split(',', '，', '\n').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
 
 @Composable
 private fun RouteChoice(
@@ -491,7 +733,7 @@ fun NativeRoutingCenter(
 }
 
 /**
- * v0.7.0-alpha in-app statement. Keep this readable outside the source repo:
+ * v0.8.0-alpha in-app statement. Keep this readable outside the source repo:
  * the APK itself should tell people what the project is (and is not).
  */
 @Composable
@@ -661,7 +903,7 @@ fun AboutLegalScreen(onBack: () -> Unit) {
                 onClick = { uriHandler.openUri("https://github.com/lsz5h/sanyuanse") },
             )
 
-            SettingsSection("版本与许可", "Sanyuanse v0.7.0-alpha")
+            SettingsSection("版本与许可", "Sanyuanse v0.8.0-alpha")
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -669,7 +911,7 @@ fun AboutLegalScreen(onBack: () -> Unit) {
             ) {
                 Column(modifier = Modifier.padding(15.dp)) {
                     Text(
-                        "Sanyuanse v0.7.0-alpha · 2026\n原生宿主：BIKA v1.11.28\nPixiv Web 客户端：Pixiv Viewer（web 包 1.25.5 / 参考提交 3ec50be7）\nJM：本地准备的 JMComic3 2.0.26 Web bundle",
+                        "Sanyuanse v0.8.0-alpha · 2026\n原生宿主：BIKA v1.11.28\nPixiv Web 客户端：Pixiv Viewer（web 包 1.25.5 / 参考提交 3ec50be7）\nJM：本地准备的 JMComic3 2.0.26 Web bundle",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

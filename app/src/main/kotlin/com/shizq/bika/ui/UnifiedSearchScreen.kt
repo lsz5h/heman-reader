@@ -1,6 +1,9 @@
 package com.shizq.bika.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -19,8 +22,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -37,6 +41,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,6 +96,8 @@ fun UnifiedSearchScreen(
 ) {
     val state = viewModel.state
     val query = state.query.trim()
+    var selectedSourceName by rememberSaveable { mutableStateOf(UnifiedSource.BIKA.name) }
+    val selectedSource = UnifiedSource.entries.firstOrNull { it.name == selectedSourceName } ?: UnifiedSource.BIKA
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -103,7 +113,7 @@ fun UnifiedSearchScreen(
             )
             Spacer(Modifier.height(3.dp))
             Text(
-                text = "三个来源，一次同时搜索",
+                text = "三个来源同时搜，按分类横向切换结果",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -132,17 +142,7 @@ fun UnifiedSearchScreen(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { viewModel.submit() }),
             )
-            Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SourceStatusPill("哔咔 · 原生", R.drawable.ic_bika, SearchBikaAccent)
-                SourceStatusPill("JMComic3 · 原生", R.drawable.ic_source_jm, SearchJmAccent)
-                SourceStatusPill("Pixiv · 原生", R.drawable.ic_source_pixiv, SearchPixivAccent)
-            }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
         }
 
         if (state.searchedQuery == null) {
@@ -155,6 +155,8 @@ fun UnifiedSearchScreen(
             SearchResults(
                 state = state,
                 query = query,
+                selectedSource = selectedSource,
+                onSelectSource = { selectedSourceName = it.name },
                 isBikaLoggedIn = isBikaLoggedIn,
                 onOpenResult = onOpenResult,
                 onOpenBika = onOpenBika,
@@ -309,6 +311,8 @@ private fun SearchIntro(
 private fun SearchResults(
     state: UnifiedSearchUiState,
     query: String,
+    selectedSource: UnifiedSource,
+    onSelectSource: (UnifiedSource) -> Unit,
     isBikaLoggedIn: Boolean,
     onOpenResult: (UnifiedSearchItem) -> Unit,
     onOpenBika: () -> Unit,
@@ -316,105 +320,151 @@ private fun SearchResults(
     onRetryAll: () -> Unit,
     onRetrySource: (UnifiedSource) -> Unit,
 ) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        item {
+    val sourceState = stateOf(state, selectedSource)
+    val style = styleOf(selectedSource)
+    Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 3.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(
-                    text = if (state.isSearching) "正在同时搜索三个来源…" else "三源搜索 · 共 ${state.resultCount} 条结果",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                if (!state.isSearching) {
-                    TextButton(onClick = onRetryAll) { Text("全部重试") }
-                }
-            }
-        }
-
-        UnifiedSource.entries.forEach { source ->
-            val sourceState = stateOf(state, source)
-            val style = styleOf(source)
-            item(key = "header-${source.name}") {
-                SourceSectionHeader(source = source, state = sourceState)
-            }
-            when {
-                sourceState.loading -> item(key = "loading-${source.name}") {
-                    SourceLoadingRow(style = style)
-                }
-                sourceState.error != null -> item(key = "error-${source.name}") {
-                    SourceErrorCard(
-                        style = style,
-                        message = sourceState.error,
-                        canOpenBika = source == UnifiedSource.BIKA && !isBikaLoggedIn,
-                        canUseWebSearch = source == UnifiedSource.JM || source == UnifiedSource.PIXIV,
-                        onRetry = { onRetrySource(source) },
-                        onOpenBika = onOpenBika,
-                        onOpenWebSearch = { onOpenWebSearch(source, state.searchedQuery ?: query) },
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "“${state.searchedQuery ?: query}”",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = when {
+                            sourceState.loading -> "${style.label} 正在搜索…"
+                            sourceState.error != null -> "${style.label} · 暂时不可用"
+                            else -> "${style.label} · 找到 ${sourceState.total} 个作品"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                sourceState.items.isEmpty() -> item(key = "empty-${source.name}") {
-                    SourceEmptyRow(style = style)
+                if (!sourceState.loading) {
+                    TextButton(onClick = {
+                        if (sourceState.error != null) onRetrySource(selectedSource) else onRetryAll()
+                    }) {
+                        Text(if (sourceState.error != null) "重试此源" else "全部重试")
+                    }
                 }
-                else -> items(items = sourceState.items, key = { "${source.name}-${it.id}" }) { item ->
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                UnifiedSource.entries.forEach { source ->
+                    SourceResultTab(
+                        source = source,
+                        state = stateOf(state, source),
+                        selected = source == selectedSource,
+                        onClick = { onSelectSource(source) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        when {
+            sourceState.loading -> Box(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                SourceLoadingRow(style)
+            }
+            sourceState.error != null -> Box(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                SourceErrorCard(
+                    style = style,
+                    message = sourceState.error,
+                    canOpenBika = selectedSource == UnifiedSource.BIKA && !isBikaLoggedIn,
+                    canUseWebSearch = selectedSource == UnifiedSource.JM || selectedSource == UnifiedSource.PIXIV,
+                    onRetry = { onRetrySource(selectedSource) },
+                    onOpenBika = onOpenBika,
+                    onOpenWebSearch = { onOpenWebSearch(selectedSource, state.searchedQuery ?: query) },
+                )
+            }
+            sourceState.items.isEmpty() -> Box(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                SourceEmptyRow(style)
+            }
+            else -> LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 152.dp),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                items(items = sourceState.items, key = { "${selectedSource.name}-${it.id}" }) { item ->
                     UnifiedResultCard(item = item, onClick = { onOpenResult(item) })
                 }
             }
-            item(key = "spacer-${source.name}") { Spacer(Modifier.height(8.dp)) }
         }
     }
 }
 
 @Composable
-private fun SourceSectionHeader(source: UnifiedSource, state: SourceSearchState) {
+private fun SourceResultTab(
+    source: UnifiedSource,
+    state: SourceSearchState,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val style = styleOf(source)
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 1.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        color = if (selected) style.accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = if (selected) BorderStroke(1.5.dp, style.accent) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        tonalElevation = if (selected) 1.dp else 0.dp,
     ) {
-        Image(
-            painter = painterResource(style.iconRes),
-            contentDescription = style.label,
-            modifier = Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = style.label,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        Spacer(Modifier.width(8.dp))
-        when {
-            state.loading -> {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(14.dp),
-                    strokeWidth = 2.dp,
-                    color = style.accent,
-                )
-                Spacer(Modifier.width(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Image(
+                painter = painterResource(style.iconRes),
+                contentDescription = style.label,
+                modifier = Modifier.size(21.dp).clip(RoundedCornerShape(6.dp)),
+            )
+            Spacer(Modifier.width(5.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    "搜索中",
+                    style.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(1.dp))
+                Text(
+                    text = when {
+                        state.loading -> "搜索中…"
+                        state.error != null -> "出错 · 点此查看"
+                        else -> "${state.total} 条"
+                    },
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (state.error != null) MaterialTheme.colorScheme.error
+                    else if (selected) style.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            state.error != null -> Text(
-                "暂时不可用",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-            else -> Text(
-                "找到 ${state.total} 个",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
@@ -499,49 +549,22 @@ private fun SourceErrorCard(
 }
 
 @Composable
-private fun SourceStatusPill(label: String, iconRes: Int, accent: ComposeColor) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = accent.copy(alpha = 0.12f),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Image(
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                modifier = Modifier.size(16.dp).clip(RoundedCornerShape(4.dp)),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-@Composable
 private fun UnifiedResultCard(item: UnifiedSearchItem, onClick: () -> Unit) {
     val style = styleOf(item.source)
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 1.dp,
-        shadowElevation = 1.dp,
     ) {
-        Row(modifier = Modifier.padding(10.dp)) {
+        Column(modifier = Modifier.padding(8.dp)) {
             Box(
                 modifier = Modifier
-                    .width(74.dp)
-                    .height(102.dp)
+                    .fillMaxWidth()
+                    .aspectRatio(0.74f)
                     .clip(RoundedCornerShape(14.dp))
                     .background(style.accent.copy(alpha = 0.15f)),
                 contentAlignment = Alignment.Center,
@@ -549,8 +572,7 @@ private fun UnifiedResultCard(item: UnifiedSearchItem, onClick: () -> Unit) {
                 Image(
                     painter = painterResource(style.iconRes),
                     contentDescription = null,
-                    modifier = Modifier.size(40.dp).clip(RoundedCornerShape(11.dp))
-                        .background(style.accent.copy(alpha = 0.01f)),
+                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)),
                 )
                 if (!item.coverUrl.isNullOrBlank()) {
                     AsyncImage(
@@ -560,56 +582,51 @@ private fun UnifiedResultCard(item: UnifiedSearchItem, onClick: () -> Unit) {
                         contentScale = ContentScale.Crop,
                     )
                 }
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(
-                modifier = Modifier.weight(1f).padding(top = 2.dp, bottom = 2.dp),
-            ) {
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = item.author,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(5.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Surface(
+                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    color = ComposeColor(0xCC0E0E10),
+                    contentColor = ComposeColor.White,
                 ) {
-                    Surface(shape = RoundedCornerShape(7.dp), color = style.accent.copy(alpha = 0.14f)) {
-                        Text(
-                            style.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = style.accent,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    }
-                    val secondary = item.category ?: item.mediaKind
-                    if (!secondary.isNullOrBlank()) {
-                        Text(
-                            secondary,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    Text(
+                        style.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                    )
                 }
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = "打开详情 →",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = style.accent,
-                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.heightIn(min = 40.dp),
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                item.author,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val secondary = item.category ?: item.mediaKind
+            if (!secondary.isNullOrBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Surface(shape = RoundedCornerShape(8.dp), color = style.accent.copy(alpha = 0.12f)) {
+                    Text(
+                        secondary,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = style.accent,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

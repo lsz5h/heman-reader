@@ -6,6 +6,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -485,6 +486,11 @@ internal class PixivSearchClient(
                 "illust" -> "插画"
                 else -> null
             }
+            val restrict = obj["x_restrict"].asText()?.toIntOrNull() ?: 0
+            val aiType = obj["illust_ai_type"].asText()?.toIntOrNull() ?: 0
+            val tags = (obj["tags"] as? JsonArray).orEmpty().mapNotNull { tag ->
+                (tag as? JsonObject)?.get("name").asText() ?: (tag as? JsonPrimitive)?.contentOrNull
+            }.filter { it.isNotBlank() }
             UnifiedSearchItem(
                 source = UnifiedSource.PIXIV,
                 id = id,
@@ -492,9 +498,29 @@ internal class PixivSearchClient(
                 author = author,
                 coverUrl = cover,
                 mediaKind = kind,
+                authorId = user?.get("id").asText(),
+                isR18 = restrict == 1,
+                isR18g = restrict == 2,
+                isAiGenerated = aiType == 2,
+                tags = tags,
             )
-        }
+        }.filter(::allowedByPixivPreferences)
         return PixivSearchPage(items = items, total = items.size)
+    }
+
+    /**
+     * Applies the same content preferences as Pixiv Viewer's PXV_CNT_SHOW,
+     * PXV_B_TAGS and PXV_B_UIDS keys. Native results and the embedded viewer
+     * therefore honour one shared set of filters.
+     */
+    private fun allowedByPixivPreferences(item: UnifiedSearchItem): Boolean {
+        if (item.isR18 && !UnifiedRouting.pixivShowR18) return false
+        if (item.isR18g && !UnifiedRouting.pixivShowR18g) return false
+        if (item.isAiGenerated && !UnifiedRouting.pixivShowAi) return false
+        val uid = item.authorId?.trim()
+        if (!uid.isNullOrEmpty() && uid in UnifiedRouting.pixivBlockedUids) return false
+        if (item.tags.any { it.trim().lowercase() in UnifiedRouting.pixivBlockedTags }) return false
+        return true
     }
 
     private fun rawError(body: String): String? {

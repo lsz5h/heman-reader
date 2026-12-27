@@ -18,6 +18,11 @@ object UnifiedRouting {
     private const val KEY_READER_DIM = "reader_dim"
     private const val KEY_READER_AUTO_SPEED = "reader_auto_speed"
     private const val KEY_READER_PROGRESS_PREFIX = "reader_progress_"
+    private const val KEY_PIXIV_SHOW_R18 = "pixiv_show_r18"
+    private const val KEY_PIXIV_SHOW_R18G = "pixiv_show_r18g"
+    private const val KEY_PIXIV_SHOW_AI = "pixiv_show_ai"
+    private const val KEY_PIXIV_BLOCK_TAGS = "pixiv_block_tags"
+    private const val KEY_PIXIV_BLOCK_UIDS = "pixiv_block_uids"
 
     @Volatile
     var selectedJmHost: String? = null
@@ -40,6 +45,17 @@ object UnifiedRouting {
     @Volatile
     var readerAutoSpeed: Int = 5
         private set
+    /** Pixiv content preferences mirrored to the bundled viewer's localStorage keys. */
+    @Volatile var pixivShowR18: Boolean = false
+        private set
+    @Volatile var pixivShowR18g: Boolean = false
+        private set
+    @Volatile var pixivShowAi: Boolean = true
+        private set
+    @Volatile var pixivBlockedTags: Set<String> = emptySet()
+        private set
+    @Volatile var pixivBlockedUids: Set<String> = emptySet()
+        private set
 
     private var prefs: SharedPreferences? = null
 
@@ -55,6 +71,11 @@ object UnifiedRouting {
             readerMode = p.getString(KEY_READER_MODE, "webtoon") ?: "webtoon"
             readerDim = p.getFloat(KEY_READER_DIM, 0f).coerceIn(0f, 0.6f)
             readerAutoSpeed = p.getInt(KEY_READER_AUTO_SPEED, 5).coerceIn(1, 10)
+            pixivShowR18 = p.getBoolean(KEY_PIXIV_SHOW_R18, false)
+            pixivShowR18g = p.getBoolean(KEY_PIXIV_SHOW_R18G, false)
+            pixivShowAi = p.getBoolean(KEY_PIXIV_SHOW_AI, true)
+            pixivBlockedTags = parsePrefSet(p.getString(KEY_PIXIV_BLOCK_TAGS, "").orEmpty())
+            pixivBlockedUids = parsePrefSet(p.getString(KEY_PIXIV_BLOCK_UIDS, "").orEmpty())
         }
     }
 
@@ -124,4 +145,30 @@ object UnifiedRouting {
     fun setReaderProgress(key: String, page: Int) {
         prefs?.edit()?.putInt(KEY_READER_PROGRESS_PREFIX + key, page.coerceAtLeast(1))?.apply()
     }
+
+    fun setPixivFilters(showR18: Boolean, showR18g: Boolean, showAi: Boolean) {
+        pixivShowR18 = showR18
+        pixivShowR18g = showR18g
+        pixivShowAi = showAi
+        prefs?.edit()
+            ?.putBoolean(KEY_PIXIV_SHOW_R18, showR18)
+            ?.putBoolean(KEY_PIXIV_SHOW_R18G, showR18g)
+            ?.putBoolean(KEY_PIXIV_SHOW_AI, showAi)
+            ?.apply()
+    }
+
+    fun setPixivBlockedTags(tags: Set<String>) {
+        val clean = tags.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        pixivBlockedTags = clean
+        prefs?.edit()?.putString(KEY_PIXIV_BLOCK_TAGS, clean.sorted().joinToString(","))?.apply()
+    }
+
+    fun setPixivBlockedUids(uids: Set<String>) {
+        val clean = uids.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        pixivBlockedUids = clean
+        prefs?.edit()?.putString(KEY_PIXIV_BLOCK_UIDS, clean.sorted().joinToString(","))?.apply()
+    }
+
+    private fun parsePrefSet(raw: String): Set<String> =
+        raw.split(',', '\n', '，').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
 }
