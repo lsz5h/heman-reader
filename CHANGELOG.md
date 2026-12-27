@@ -1,6 +1,13 @@
 # Changelog
 
+> **Name change:** The project was originally called **合漫 / Heman**. It was renamed to **三原色 / Sanyuanse** at `v0.6.0-alpha`; older release tags and commit messages keep the historical name.
+
 This is an early source repository. Versions before `v0.4.2-alpha` were developed locally and are recorded here for context; the public source snapshot starts at `v0.5.0-alpha`.
+
+## v0.6.0-alpha — 2026-12-27 (rebrand)
+
+- Renamed the app and project from 合漫 / Heman to **三原色 / Sanyuanse**; updated in-app labels, About/Legal links, README/docs, repository name and GitHub metadata; added a custom Social preview banner. Android applicationId/package unchanged for update continuity.
+- No functional behavior changes relative to v0.5.0-alpha.
 
 ## v0.5.0-alpha — 2026-12-27 (public source snapshot; latest UI pending device verification)
 

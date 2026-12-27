@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping make Heman better. This project is an unofficial, experimental integration; small focused changes with clear evidence are the easiest to review.
+Thanks for helping make Sanyuanse better. This project is an unofficial, experimental integration; small focused changes with clear evidence are the easiest to review.
 
 ## Before you start
 
@@ -26,7 +26,7 @@ Thanks for helping make Heman better. This project is an unofficial, experimenta
 
 ## Code style
 
-- Kotlin: follow the surrounding Bika conventions; Material 3 / Compose idioms for new Heman UI code.
+- Kotlin: follow the surrounding Bika conventions; Material 3 / Compose idioms for new Sanyuanse UI code.
 - Keep unified-shell code under `app/src/main/kotlin/com/shizq/bika/ui/Unified*`, `Native*` and `JmPageLoader.kt` unless a different placement is clearly better.
 - Never log tokens, cookies, passwords, request signatures or raw account responses. Redact them from bug reports.
 - Prefer small composables and explicit state models; use strings/resources if a label will be translated later.
@@ -35,13 +35,13 @@ Thanks for helping make Heman better. This project is an unofficial, experimenta
 
 Use the issue templates. Useful details:
 
-- Heman version (e.g. v0.5.0-alpha), Android version, device model and ABI.
+- Sanyuanse version (e.g. v0.6.0-alpha), Android version, device model and ABI.
 - Source and step: Home / Search / My / Settings / Routing → exact action → expected vs actual.
 - For source crashes/blank screens: source tab screenshot with sensitive data hidden; if possible a debug `adb logcat` snippet containing only relevant errors.
 
 ## Licensing of contributions
 
-By submitting a contribution you agree it can be distributed under GPL-3.0 as part of Heman. Only contribute code you wrote or have the right to submit. Derivative work from another upstream must be clearly marked and compatible with the project’s licensing and the upstream licence; do not paste third-party proprietary code or assets. The original Pixiv Viewer web distribution is MIT-licensed and is not bundled here; keep its copyright notice if you redistribute it.
+By submitting a contribution you agree it can be distributed under GPL-3.0 as part of Sanyuanse. Only contribute code you wrote or have the right to submit. Derivative work from another upstream must be clearly marked and compatible with the project’s licensing and the upstream licence; do not paste third-party proprietary code or assets. The original Pixiv Viewer web distribution is MIT-licensed and is not bundled here; keep its copyright notice if you redistribute it.
 
 ## Security
 

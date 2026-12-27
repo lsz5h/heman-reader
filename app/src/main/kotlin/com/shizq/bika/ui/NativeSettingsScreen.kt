@@ -278,14 +278,14 @@ fun NativeSettingsCenter(
                 onClick = onOpenPixivSettings,
             )
 
-            SettingsSection("关于", "v0.5.0-alpha 公开版")
+            SettingsSection("关于", "v0.6.0-alpha 公开版")
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    Text("合漫 · 三源合一", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text("三原色 · 三源合一", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(4.dp))
                     Text(
                         "基于 BIKA 1.11.28 · Pixiv Viewer（web 1.25.5）· 本地准备的 JMComic3 2.0.26 Web 资源\n个人爱好 · 非官方 · 非商业 · DeepSeek 人机协作开发。",
@@ -491,7 +491,7 @@ fun NativeRoutingCenter(
 }
 
 /**
- * v0.5.0-alpha in-app statement. Keep this readable outside the source repo:
+ * v0.6.0-alpha in-app statement. Keep this readable outside the source repo:
  * the APK itself should tell people what the project is (and is not).
  */
 @Composable
@@ -517,7 +517,7 @@ fun AboutLegalScreen(onBack: () -> Unit) {
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Text(
-                        "合漫 · Heman",
+                        "三原色 · Sanyuanse",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Black,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -564,7 +564,7 @@ fun AboutLegalScreen(onBack: () -> Unit) {
                     )
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        "• Heman 自己的部分：统一搜索、历史、原生详情/阅读器、设置与线路入口、图标与文档，由作者与 AI 协作完成，按 GPL-3.0 发布。",
+                        "• Sanyuanse 自己的部分：统一搜索、历史、原生详情/阅读器、设置与线路入口、图标与文档，由作者与 AI 协作完成，按 GPL-3.0 发布。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -654,14 +654,14 @@ fun AboutLegalScreen(onBack: () -> Unit) {
             )
             Spacer(Modifier.height(8.dp))
             SettingsActionCard(
-                title = "Heman 项目源码",
-                subtitle = "github.com/lsz5h/heman-reader · 个人爱好 · 非官方整合",
+                title = "Sanyuanse 项目源码",
+                subtitle = "github.com/lsz5h/sanyuanse · 个人爱好 · 非官方整合",
                 badge = "GitHub",
                 badgeColor = jmAccent,
-                onClick = { uriHandler.openUri("https://github.com/lsz5h/heman-reader") },
+                onClick = { uriHandler.openUri("https://github.com/lsz5h/sanyuanse") },
             )
 
-            SettingsSection("版本与许可", "Heman v0.5.0-alpha")
+            SettingsSection("版本与许可", "Sanyuanse v0.6.0-alpha")
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -669,13 +669,13 @@ fun AboutLegalScreen(onBack: () -> Unit) {
             ) {
                 Column(modifier = Modifier.padding(15.dp)) {
                     Text(
-                        "Heman v0.5.0-alpha · 2026\n原生宿主：BIKA v1.11.28\nPixiv Web 客户端：Pixiv Viewer（web 包 1.25.5 / 参考提交 3ec50be7）\nJM：本地准备的 JMComic3 2.0.26 Web bundle",
+                        "Sanyuanse v0.6.0-alpha · 2026\n原生宿主：BIKA v1.11.28\nPixiv Web 客户端：Pixiv Viewer（web 包 1.25.5 / 参考提交 3ec50be7）\nJM：本地准备的 JMComic3 2.0.26 Web bundle",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "许可：Heman 新增/修改代码为 GPL-3.0；BIKA 为 GPL-3.0；Pixiv Viewer 为 MIT（Copyright (c) 2023 Yumine Sakura）；HibiAPI 为 Apache-2.0。第三方资源不随源代码仓库分发。",
+                        "许可：Sanyuanse 新增/修改代码为 GPL-3.0；BIKA 为 GPL-3.0；Pixiv Viewer 为 MIT（Copyright (c) 2023 Yumine Sakura）；HibiAPI 为 Apache-2.0。第三方资源不随源代码仓库分发。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

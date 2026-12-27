@@ -1,18 +1,18 @@
 <div align="center">
 
-<img src="docs/assets/icon.png" width="148" alt="Heman icon: three clock-like sectors in red, yellow and blue with Bika, JM and Pixiv logos">
+<img src="docs/assets/icon.png" width="148" alt="Sanyuanse icon: three clock-like sectors in red, yellow and blue with Bika, JM and Pixiv logos">
 
-# 合漫 · Heman
+# 三原色 · Sanyuanse
 
 **一个原生 Android 外壳里的三源漫画 / 插画阅读器**
 
 BIKA（哔咔） · JMComic3 · Pixiv Viewer
 
-非官方、社区驱动的个人爱好项目 · 当前版本 **v0.5.0-alpha**
+非官方、社区驱动的个人爱好项目 · 当前版本 **v0.6.0-alpha**
 
 </div>
 
-> **Working title.** “合漫 / Heman” is a temporary project name. The authors may rename it before a public release.
+> **三原色 / Sanyuanse** is the project's chosen name (formerly Heman / 合漫). It is a non-commercial personal hobby project, not an official app of any upstream service.
 >
 > This repository does **not** ship any third-party web bundle, APK, account token, or signing key. See [Third-party assets](#third-party-assets-and-licensing).
 
@@ -20,7 +20,7 @@ BIKA（哔咔） · JMComic3 · Pixiv Viewer
 
 ## What is this?
 
-Heman is an experimental Android app that puts three different content sources behind one Material You interface:
+Sanyuanse is an experimental Android app that puts three different content sources behind one Material You interface:
 
 | Source | Role in the app | Implementation |
 |---|---|---|
@@ -32,24 +32,24 @@ The goal is not to be three bookmarked web apps. It is one app with a shared sea
 
 ## 关于这个项目 · A personal hobby project
 
-**合漫（Heman）是一个纯粹出于个人兴趣、在课余时间慢慢做出来的非商业实验项目。** 它不是公司产品，不是任何官方客户端，也不以盈利、引流或替代原软件为目的。最初只是想做一个实验：能不能把自己日常使用的三个内容来源，放进一个更顺手、更统一的 Android 应用里，同时借这个过程学习 Kotlin、Jetpack Compose 和真实项目里的软件工程。
+**三原色（Sanyuanse）是一个纯粹出于个人兴趣、在课余时间慢慢做出来的非商业实验项目。** 它不是公司产品，不是任何官方客户端，也不以盈利、引流或替代原软件为目的。最初只是想做一个实验：能不能把自己日常使用的三个内容来源，放进一个更顺手、更统一的 Android 应用里，同时借这个过程学习 Kotlin、Jetpack Compose 和真实项目里的软件工程。
 
 **它是基于什么做的**
 
 - 以开源第三方哔咔客户端 **BIKA v1.11.28**（GPL-3.0）的完整 Android 源码作为原生宿主和基础架构；账号、阅读器、下载、DNS 等很多能力来自上游作者。
 - 接入开源的 **Pixiv Viewer** Web 客户端（上游仓库 `asadahimeka/pixiv-viewer-app`，固定参考提交 `3ec50be7`，MIT 许可）。网页发行包仅在本地准备，不随本仓库公开分发。
 - JMComic3 部分来自作者在本地使用的一份 **JMComic3 2.0.26** 客户端 Web 资源及其 source map：去掉了启动更新/广告，并在其 API 形态之上实现了原生搜索、详情和阅读。该 bundle 不随本仓库公开分发，相关权利归原权利人；本项目不是 JMComic3 官方产品，也不声称已取得其源代码授权。
-- 原生统一搜索、详情、阅读器、设置与线路入口、图标、文档等 Heman 新增部分由作者与 AI 协作完成，按 GPL-3.0 发布。
+- 原生统一搜索、详情、阅读器、设置与线路入口、图标、文档等 Sanyuanse 新增部分由作者与 AI 协作完成，按 GPL-3.0 发布。
 
 完整的上游链接、开源项目、API 服务和开发工具链接见 **[docs/SOURCES.md](docs/SOURCES.md)**；一份可以直接用于项目展示/发布介绍的文案见 **[SHOWCASE.md](SHOWCASE.md)**。
 
 **DeepSeek 人机协作声明**
 
-Heman 是在 **DeepSeek Harness** 中借助 DeepSeek 驱动的编码智能体完成的一个人机协作产品。DeepSeek 参与代码阅读与实现、接口侦查、调试、测试方案、架构整理、文档编写与图标素材制作；作者负责提出目标、体验取舍、真机测试、资源使用决定和最终发布。AI 会犯错，代码中也明确标注了尚未完成真机验证的部分；项目不把“AI 生成”当作正确性的保证。DeepSeek 是本次开发使用的 AI 工具，不是本项目的出资方、官方背书方或共同权利人。
+Sanyuanse 是在 **DeepSeek Harness** 中借助 DeepSeek 驱动的编码智能体完成的一个人机协作产品。DeepSeek 参与代码阅读与实现、接口侦查、调试、测试方案、架构整理、文档编写与图标素材制作；作者负责提出目标、体验取舍、真机测试、资源使用决定和最终发布。AI 会犯错，代码中也明确标注了尚未完成真机验证的部分；项目不把“AI 生成”当作正确性的保证。DeepSeek 是本次开发使用的 AI 工具，不是本项目的出资方、官方背书方或共同权利人。
 
-> **Adult-content notice / 适龄提示：** Some upstream sources (BIKA and JMComic3) are services intended for adults. Heman does not produce, host or sell content. Links in the source docs are for attribution only; do not access them if you are not legally an adult in your jurisdiction. / 部分上游来源面向成年人；本仓库不托管、不生产任何内容，来源链接仅供说明，请自行遵守所在地法律。
+> **Adult-content notice / 适龄提示：** Some upstream sources (BIKA and JMComic3) are services intended for adults. Sanyuanse does not produce, host or sell content. Links in the source docs are for attribution only; do not access them if you are not legally an adult in your jurisdiction. / 部分上游来源面向成年人；本仓库不托管、不生产任何内容，来源链接仅供说明，请自行遵守所在地法律。
 
-## Feature status (v0.5.0-alpha)
+## Feature status (v0.6.0-alpha)
 
 ### Working / implemented in source
 
@@ -70,8 +70,8 @@ Heman 是在 **DeepSeek Harness** 中借助 DeepSeek 驱动的编码智能体完
   - Pixiv HibiAPI node list (auto or manual, persisted, used by native search/detail and synced to the WebView);
   - Bika's native DNS direct/split-routing settings page as its entry point.
 - **New launcher icon**: radial clock-style 120° thirds (12/4/8 o’clock) in red/yellow/blue with the three source icons clipped into their sectors.
-- **In-app declaration screen (v0.5.0-alpha)**: 我的 → 关于 card / 设置中心 → 关于与开源声明; includes hobby/non-commercial/unofficial statement, source/license credits, DeepSeek human–AI collaboration disclosure, adult-content notice and clickable upstream links.
-- **Suggested search keywords (v0.5.0-alpha)**: quick chips on the empty search screen start a unified search immediately.
+- **In-app declaration screen (v0.6.0-alpha)**: 我的 → 关于 card / 设置中心 → 关于与开源声明; includes hobby/non-commercial/unofficial statement, source/license credits, DeepSeek human–AI collaboration disclosure, adult-content notice and clickable upstream links.
+- **Suggested search keywords (v0.6.0-alpha)**: quick chips on the empty search screen start a unified search immediately.
 
 ### Known gaps / roadmap
 
@@ -115,7 +115,7 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ### Our code, in one place
 
-Most Heman-specific code lives in `app/src/main/kotlin/com/shizq/bika/ui/`:
+Most Sanyuanse-specific code lives in `app/src/main/kotlin/com/shizq/bika/ui/`:
 
 | File | Responsibility |
 |---|---|
@@ -129,7 +129,7 @@ Most Heman-specific code lives in `app/src/main/kotlin/com/shizq/bika/ui/`:
 | `UnifiedRouting.kt` | Unified-shell preferences (routing choices, result limit, search history) |
 | `NativeSettingsScreen.kt` | Native settings hub and routing centre |
 
-Heman-specific modifications to upstream Bika are intentionally small: `MainActivity.kt`, `BikaApp.kt`, manifest/resources, plus the files above. This initial public snapshot is based on upstream tag `v1.11.28`; compare it against that tag in a fresh upstream checkout to see the exact delta. Subsequent Heman changes are in `git log`.
+Sanyuanse-specific modifications to upstream Bika are intentionally small: `MainActivity.kt`, `BikaApp.kt`, manifest/resources, plus the files above. This initial public snapshot is based on upstream tag `v1.11.28`; compare it against that tag in a fresh upstream checkout to see the exact delta. Subsequent Sanyuanse changes are in `git log`.
 
 ## Third-party assets and licensing
 
@@ -138,9 +138,9 @@ This repository is **not** a redistribution of the three full apps. In particula
 | Component | Included here? | License / status |
 |---|---|---|
 | BIKA v1.11.28 source | Yes, forked from upstream Git history | GPL-3.0. Original repository: <https://github.com/shizq123/BIKA> |
-| Heman changes | Yes | GPL-3.0 (as a derivative of Bika; see [LICENSE](LICENSE)) |
+| Sanyuanse changes | Yes | GPL-3.0 (as a derivative of Bika; see [LICENSE](LICENSE)) |
 | Pixiv Viewer app/source | No (only public upstream links) | **MIT**. Upstream: <https://github.com/asadahimeka/pixiv-viewer-app>, commit `3ec50be7`; copyright notice and full MIT text retained in [third_party/PixivViewer-LICENSE.txt](third_party/PixivViewer-LICENSE.txt). Obtain/build the web distribution yourself; keep the notice if you redistribute it |
-| HibiAPI (public API implementation / nodes) | No | Apache-2.0 upstream: <https://github.com/mixmoe/HibiAPI>; Heman calls public community nodes of the Pixiv API family, not a Heman-operated service |
+| HibiAPI (public API implementation / nodes) | No | Apache-2.0 upstream: <https://github.com/mixmoe/HibiAPI>; Sanyuanse calls public community nodes of the Pixiv API family, not a Sanyuanse-operated service |
 | JMComic3 web bundle | No | Third-party proprietary material; distribution rights are not granted by this repo. Bring your own legally obtained/prepared local bundle; see docs/BUILDING.md |
 | Logos / brand names | Referenced for interoperability and source identification | Trademarks of their respective owners; this is an unofficial project |
 | Gradle dependencies | Fetch from Maven repositories, not vendored | Their own licenses; see dependency manifests |
@@ -160,7 +160,7 @@ This repository is **not** a redistribution of the three full apps. In particula
 
 ```bash
 git clone <this-repo>
-cd heman
+cd sanyuanse
 
 # Put the two web source bundles in app/src/main/assets/web/{jm,pixiv}
 # (see docs/BUILDING.md; they are git-ignored on purpose)
@@ -178,7 +178,7 @@ The debug APK is split by ABI under `app/build/outputs/apk/debug/`.
 ## Repository layout
 
 ```
-app/                     Android application module (Compose UI + Heman additions)
+app/                     Android application module (Compose UI + Sanyuanse additions)
 core/                    Shared data, network, domain and UI modules from Bika
 feature/                 Bika feature modules (reader, settings, comic detail, …)
 sync/                    Bika synchronisation/work module
@@ -193,21 +193,21 @@ scripts/                 Local asset preparation and repository hygiene checks
 
 - No account token, password, signing key, `local.properties` or personal machine path is committed to this repository.
 - Signing material is supplied locally through Gradle properties or environment variables.
-- Log in to Bika/JM/Pixiv through their respective apps inside Heman; Heman does not proxy credentials to its own server (there is no Heman server).
+- Log in to Bika/JM/Pixiv through their respective apps inside Sanyuanse; Sanyuanse does not proxy credentials to its own server (there is no Sanyuanse server).
 - Please do not post account tokens, cookies, or identifying screenshots in issues. Redact usernames and device information before sharing logs.
 
 ## Disclaimer
 
-Heman is an **unofficial**, non-commercial personal hobby project. It is not affiliated with or endorsed by Bika, JMComic3, Pixiv, Pixiv Viewer, or their maintainers. All content belongs to its respective providers; use the app in accordance with the terms and laws that apply to you. No copyrighted content is hosted by this repository. Some upstream services are intended for adults — see the notice above.
+Sanyuanse is an **unofficial**, non-commercial personal hobby project. It is not affiliated with or endorsed by Bika, JMComic3, Pixiv, Pixiv Viewer, or their maintainers. All content belongs to its respective providers; use the app in accordance with the terms and laws that apply to you. No copyrighted content is hosted by this repository. Some upstream services are intended for adults — see the notice above.
 
 ## License
 
-Heman’s modifications to Bika are released under **GNU GPL v3.0** (see [LICENSE](LICENSE)). Third-party components retain their own licenses; read [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) before redistributing builds or assets.
+Sanyuanse’s modifications to Bika are released under **GNU GPL v3.0** (see [LICENSE](LICENSE)). Third-party components retain their own licenses; read [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) before redistributing builds or assets.
 
 ## Keywords / 搜索关键词
 
 > 便于在其他地方找到本项目；不表示官方关联、授权或内容推荐。
 
-**中文：** 合漫、Heman、Android 漫画阅读器、漫画浏览器、插画阅读器、多源阅读器、漫画聚合、统一搜索、原生阅读器、哔咔、Pica、BIKA、JMComic3、JMComic、Pixiv、Pixiv Viewer、Jetpack Compose、Material You、个人爱好项目、非官方、DeepSeek 人机协作。
+**中文：** 三原色、Sanyuanse、Android 漫画阅读器、漫画浏览器、插画阅读器、多源阅读器、漫画聚合、统一搜索、原生阅读器、哔咔、Pica、BIKA、JMComic3、JMComic、Pixiv、Pixiv Viewer、Jetpack Compose、Material You、个人爱好项目、非官方、DeepSeek 人机协作。
 
-**English:** Heman, 合漫, Android manga reader, comic reader, illustration viewer, multi-source reader, unified search, open-source hobby project, Kotlin, Jetpack Compose, Material You, Bika, Pica, JMComic3, Pixiv Viewer, AI-assisted development, DeepSeek Harness.
+**English:** Sanyuanse, 三原色, Android manga reader, comic reader, illustration viewer, multi-source reader, unified search, open-source hobby project, Kotlin, Jetpack Compose, Material You, Bika, Pica, JMComic3, Pixiv Viewer, AI-assisted development, DeepSeek Harness.

@@ -1,6 +1,6 @@
-# Building Heman from source
+# Building Sanyuanse from source
 
-Heman builds on top of Bika’s Android project. You need a normal Android/Gradle toolchain plus two locally prepared web bundles that are **not stored in this repository**.
+Sanyuanse builds on top of Bika’s Android project. You need a normal Android/Gradle toolchain plus two locally prepared web bundles that are **not stored in this repository**.
 
 ## 1. Prerequisites
 
@@ -33,9 +33,9 @@ The app uses the web distribution from Pixiv Viewer (the Android wrapper we star
 
 ### JMComic3
 
-Obtain a legally usable, compatible JMComic3 web bundle (for example from an app copy you have the right to use/modify) and prepare a local bundle containing `index.html`, `static/`, `images/`, etc. Heman does not distribute, and does not help obtain, third-party proprietary APKs/content. 
+Obtain a legally usable, compatible JMComic3 web bundle (for example from an app copy you have the right to use/modify) and prepare a local bundle containing `index.html`, `static/`, `images/`, etc. Sanyuanse does not distribute, and does not help obtain, third-party proprietary APKs/content. 
 
-The Heman plain-WebView integration expects two small early-boot patches in `index.html`: a native-app guard (`window.__IS_NATIVE_APP__ = true`) and the old ads-cache cleanup. The helper script injects these when copying:
+The Sanyuanse plain-WebView integration expects two small early-boot patches in `index.html`: a native-app guard (`window.__IS_NATIVE_APP__ = true`) and the old ads-cache cleanup. The helper script injects these when copying:
 
 ```bash
 python scripts/prepare_web_assets.py \

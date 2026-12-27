@@ -1,6 +1,6 @@
 # Architecture
 
-Heman is a fork of Bika that adds a thin unified shell on top of the existing multi-module Compose app. Upstream Bika remains responsible for its own account, reader, downloads, DNS and settings modules.
+Sanyuanse is a fork of Bika that adds a thin unified shell on top of the existing multi-module Compose app. Upstream Bika remains responsible for its own account, reader, downloads, DNS and settings modules.
 
 ## Module map
 
@@ -16,7 +16,7 @@ Heman is a fork of Bika that adds a thin unified shell on top of the existing mu
 :sync:work                   Bika background sync
 ```
 
-All Heman-specific source code is in `app/src/main/kotlin/com/shizq/bika/ui/` unless noted.
+All Sanyuanse-specific source code is in `app/src/main/kotlin/com/shizq/bika/ui/` unless noted.
 
 ## App shell
 
@@ -149,7 +149,7 @@ This was checked against a real page offline; it is not a generic image-scrambli
 
 ## Search return path from Bika
 
-Bika search results navigate inside Bika’s own Navigation3 stack (`ConnectedRoute.UnitedDetailRoute`). Heman sets `bikaLaunchedFromSearch = true`; while in the Bika source, an additional host `BackHandler` composed after `BikaApp` and the source top-bar back button return to `TAB_SEARCH`. Leaving Bika clears the flag. This is a pragmatic interception layer, not a full multi-back-stack navigation rewrite; see ROADMAP.
+Bika search results navigate inside Bika’s own Navigation3 stack (`ConnectedRoute.UnitedDetailRoute`). Sanyuanse sets `bikaLaunchedFromSearch = true`; while in the Bika source, an additional host `BackHandler` composed after `BikaApp` and the source top-bar back button return to `TAB_SEARCH`. Leaving Bika clears the flag. This is a pragmatic interception layer, not a full multi-back-stack navigation rewrite; see ROADMAP.
 
 ## Assets and branding
 
