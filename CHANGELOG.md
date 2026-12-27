@@ -4,6 +4,13 @@
 
 This is an early source repository. Versions before `v0.4.2-alpha` were developed locally and are recorded here for context; the public source snapshot starts at `v0.5.0-alpha`.
 
+## Unreleased — repository & README polish (2026-12-27)
+
+- Rebuilt the README opening as a regular project landing page: release/downloads/CI/license/platform/stars badges, a direct ABI-labelled APK download table, a clear alpha-preview warning, three real v0.10 screenshots, quick links and a bilingual FAQ (which APK, missing web bundles, official?, local data, signing/upgrade, feedback).
+- Added `docs/assets/screenshots/{home,search,history}.png` from the v0.10.0-alpha clean-preview Android 11 x86_64 emulator run (720×1600), referenced from the README.
+- Refreshed stale README status text (version heading v0.8 → v0.10, local unified watch history, verified scope, release signing/R8 status), replaced the `git clone <this-repo>` placeholder with the real clone URL, and brought `ROADMAP.md` checkboxes up to date with v0.6–v0.10.
+- Updated the GitHub About description to a bilingual Chinese/English summary with searchable keywords; marked v0.10.0-alpha as the current GitHub Release (the version name remains alpha) so `releases/latest`, latest-download URLs and release badges resolve. Repository topics retained.
+
 ## v0.10.0-alpha — 2026-12-27 (original in-app icons restored + unified local watch history)
 
 **Branding correction**

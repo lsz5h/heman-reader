@@ -1,22 +1,64 @@
 <div align="center">
 
-<img src="docs/assets/icon.png" width="148" alt="Sanyuanse icon: an original rounded square split into pure red, yellow and blue clock-like sectors, with no third-party logo artwork">
+<img src="docs/assets/icon.png" width="132" alt="Sanyuanse icon: an original rounded square split into pure red, yellow and blue clock-like sectors, with no third-party logo artwork">
 
 # 三原色 · Sanyuanse
 
-**一个原生 Android 外壳里的三源漫画 / 插画阅读器**
+**一个原生 Android 外壳里的三源漫画 / 插画阅读器**<br>
+**One native Android reader for Bika, JMComic3 and Pixiv.**
 
-BIKA（哔咔） · JMComic3 · Pixiv Viewer
+[![release](https://img.shields.io/github/v/release/lsz5h/sanyuanse?include_prereleases&label=release&color=orange)](https://github.com/lsz5h/sanyuanse/releases)
+[![downloads](https://img.shields.io/github/downloads/lsz5h/sanyuanse/total?label=downloads&color=brightgreen)](https://github.com/lsz5h/sanyuanse/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/lsz5h/sanyuanse/android-ci.yml?branch=main&label=CI)](https://github.com/lsz5h/sanyuanse/actions/workflows/android-ci.yml)
+[![license](https://img.shields.io/github/license/lsz5h/sanyuanse?label=license&color=orange)](LICENSE)
+![platform](https://img.shields.io/badge/platform-Android%208.0%2B-3DDC84?logo=android&logoColor=white)
+[![stars](https://img.shields.io/github/stars/lsz5h/sanyuanse?label=stars&color=blue)](https://github.com/lsz5h/sanyuanse/stargazers)
 
-非官方、社区驱动的个人爱好项目 · 当前版本 **v0.10.0-alpha**
+非官方 · 非商业 · 个人爱好项目 · 当前版本 **v0.10.0-alpha**
+
+[**⬇ 下载 APK**](#download) · [截图](#screenshots) · [常见问题](#faq) · [架构](docs/ARCHITECTURE.md) · [构建](docs/BUILDING.md) · [参与贡献](CONTRIBUTING.md) · [更新日志](CHANGELOG.md)
 
 </div>
 
-> **三原色 / Sanyuanse** is the project's chosen name (formerly Heman / 合漫). It is a non-commercial personal hobby project, not an official app of any upstream service.
+> **三原色 / Sanyuanse**（formerly Heman / 合漫）是一个非商业的个人爱好项目，不是任何上游服务的官方应用。
 >
-> The source tree does **not** include any third-party web bundle, APK, account token or signing key. Starting with v0.9.0-alpha, a **clean developer-preview APK** built only from this public source (and carrying a distinct release signature) is attached separately to GitHub Releases. See [Third-party assets](#third-party-assets-and-licensing).
+> This repository contains source code only: no third-party web bundle, APK, account token or signing key is committed. A **clean developer-preview APK** built from this public source is attached to [GitHub Releases](https://github.com/lsz5h/sanyuanse/releases). See [Third-party assets and licensing](#third-party-assets-and-licensing).
 
 ---
+
+<a id="download"></a>
+
+## 下载 · Download
+
+**当前开发者预览：v0.10.0-alpha**（2026-12-27） · [Release notes](https://github.com/lsz5h/sanyuanse/releases/tag/v0.10.0-alpha) · [全部版本](https://github.com/lsz5h/sanyuanse/releases) · [更新日志](CHANGELOG.md)
+
+| 你的设备 | 推荐 APK | 大小 |
+| --- | --- | ---: |
+| 近几年大多数 Android 手机（64 位） | [⬇ sanyuanse-v0.10.0-alpha-clean-arm64-v8a.apk](https://github.com/lsz5h/sanyuanse/releases/download/v0.10.0-alpha/sanyuanse-v0.10.0-alpha-clean-arm64-v8a.apk) | 6.29 MB |
+| 老款 32 位 Android 手机 | [⬇ sanyuanse-v0.10.0-alpha-clean-armeabi-v7a.apk](https://github.com/lsz5h/sanyuanse/releases/download/v0.10.0-alpha/sanyuanse-v0.10.0-alpha-clean-armeabi-v7a.apk) | 6.29 MB |
+| x86_64 模拟器 / 开发测试 | [⬇ sanyuanse-v0.10.0-alpha-clean-x86_64.apk](https://github.com/lsz5h/sanyuanse/releases/download/v0.10.0-alpha/sanyuanse-v0.10.0-alpha-clean-x86_64.apk) | 6.29 MB |
+
+- 需要 **Android 8.0+（API 26+）**；v0.10 与 v0.9 使用同一把发布签名密钥，可直接覆盖升级。早期本地 debug 签名版本（v0.8 及以前）需先卸载旧版。
+- 校验文件：[SHA256SUMS.txt](https://github.com/lsz5h/sanyuanse/releases/download/v0.10.0-alpha/SHA256SUMS.txt) · 发布签名公钥：[sanyuanse-release-cert.pem](https://github.com/lsz5h/sanyuanse/releases/download/v0.10.0-alpha/sanyuanse-release-cert.pem)。各文件的 SHA-256 见下方[预览说明](#preview)。
+
+> [!WARNING]
+> **这是 alpha 阶段的开发者预览，不是功能完整的消费级发行版。** 公开 APK 是仅由本仓库源码构建的 **clean** 版，**不包含** JMComic3 与 Pixiv Viewer 的第三方网页 bundle：这两个来源的 WebView 登录/网页页面在此预览中不可用，原生搜索、详情与阅读器只在公共接口可用时工作。Bika 的已登录章节续读与真机触控/性能也尚未完成真机验证。详见 [Known gaps](#known-gaps) 和 [FAQ](#faq)。
+
+<a id="screenshots"></a>
+
+## Screenshots · 截图
+
+<p align="center">
+  <img src="docs/assets/screenshots/home.png" width="240" alt="Sanyuanse home screen with the three content sources">
+  <img src="docs/assets/screenshots/search.png" width="240" alt="Unified search results switched to the Pixiv tab">
+  <img src="docs/assets/screenshots/history.png" width="240" alt="Unified local watch history with reading progress">
+</p>
+
+<sub>三张均为 v0.10.0-alpha clean 预览在 Android 11 x86_64 模拟器上的真实截图（720×1600）。搜索结果是各来源的实时数据，不随仓库分发；截图中作品与商标归各自权利人所有。</sub>
+
+---
+
+<a id="what-is-this"></a>
 
 ## What is this?
 
@@ -49,7 +91,7 @@ Sanyuanse 是在 **DeepSeek Harness** 中借助 DeepSeek 驱动的编码智能�
 
 > **Adult-content notice / 适龄提示：** Some upstream sources (BIKA and JMComic3) are services intended for adults. Sanyuanse does not produce, host or sell content. Links in the source docs are for attribution only; do not access them if you are not legally an adult in your jurisdiction. / 部分上游来源面向成年人；本仓库不托管、不生产任何内容，来源链接仅供说明，请自行遵守所在地法律。
 
-## Feature status (v0.8.0-alpha)
+## Feature status (v0.10.0-alpha)
 
 ### Working / implemented in source
 
@@ -81,15 +123,17 @@ Sanyuanse 是在 **DeepSeek Harness** 中借助 DeepSeek 驱动的编码智能�
 - **In-app declaration screen (v0.6.0-alpha)**: 我的 → 关于 card / 设置中心 → 关于与开源声明; includes hobby/non-commercial/unofficial statement, source/license credits, DeepSeek human–AI collaboration disclosure, adult-content notice and clickable upstream links.
 - **Suggested search keywords (v0.6.0-alpha)**: quick chips on the empty search screen start a unified search immediately.
 
+<a id="known-gaps"></a>
+
 ### Known gaps / roadmap
 
 - Bika's unified detail is reading-focused: likes, favourites, comments and downloads remain in Bika's full native source tab, not yet in the shared detail template.
 - JM's cross-cutting native preference is currently routing/host selection. Its web language, dark mode and dynamic image-source settings are source-page appearance/transport controls and are not duplicated in native settings yet; Pixiv's language/proxy/quality controls likewise stay source-specific.
 - Routing centre has manual selection and automatic fallback, but not live latency probing or “pick fastest automatically”.
-- Unified library (favourites / history / downloads) and cross-source progress are not implemented.
+- **Unified history is local-only (v0.10)**: watch history covers Bika/JM/Pixiv details and reader progress on this device (latest 100 works). Unified favourites and a unified download queue are still source-specific / planned; history is not synced across devices.
 - Pixiv novels are not part of the native reader yet; native image viewer has no pinch-zoom/save.
-- The unified reader and v0.8 Bika detail/search/preferences UI are compiled and CI-checked, and a first **headless Android 11 x86_64 emulator smoke test** on the NAS verified launch, the horizontal search tabs with live results (JM/Pixiv), the poster grid, and the new native preference screens. The emulator had no logged-in Bika account, so Bika's authenticated detail/reader round-trip and physical-device gestures/performance still need a real-device pass. Pixiv *illustrations* intentionally keep the simpler gallery viewer. Automatic next-chapter continuation and double-page spreads are not yet ported from Bika.
-- Release/R8 build, versioned migrations and public release signing are not polished yet.
+- The unified reader, v0.8 Bika detail/search/preferences UI, v0.10 history and the clean release APK have been compile-checked in CI and smoke-tested on a headless Android 11 x86_64 emulator on the NAS (live JM/Pixiv search, native Pixiv/JM detail and reader, history rows and progress restore). The emulator had no logged-in Bika account, so Bika's authenticated chapter resume and physical-device gestures/performance still need a real-device pass. Pixiv *illustrations* intentionally keep the simpler gallery viewer. Automatic next-chapter continuation and double-page spreads are not yet ported from Bika.
+- R8 release builds and the separate release signing key are in place since v0.9; reproducible local asset preparation, versioned data migrations and a store-ready release pipeline are still not polished.
 - No third-party web bundle is included in this repository, so a fresh clone is a *source checkout*, not an out-of-the-box full app build until you follow [docs/BUILDING.md](docs/BUILDING.md#prepare-the-web-sources).
 
 See [ROADMAP.md](ROADMAP.md) and [CHANGELOG.md](CHANGELOG.md).
@@ -157,6 +201,8 @@ This repository is **not** a redistribution of the three full apps. In particula
 
 > If you fork and publish an APK or a repository containing third-party web bundles or logos, **you** are responsible for having the right to redistribute them and for complying with all applicable licenses (including retaining the MIT copyright notice for Pixiv Viewer if its code/distribution is included, and any permission required for JMComic3 material). This repository deliberately stays on the safe side by keeping those bundles out of Git.
 
+<a id="preview"></a>
+
 ## Clean public developer preview (v0.10.0-alpha)
 
 The current binary preview is attached to [Releases · v0.10.0-alpha](https://github.com/lsz5h/sanyuanse/releases/tag/v0.10.0-alpha). It is built by the Gradle **release** variant on a NAS from this public source only, then signed with the dedicated Sanyuanse release key. The launcher identity remains original pure-tricolor artwork; original Bika/JMComic3/Pixiv Viewer icons appear only inside the app for source recognition. No third-party web bundles are included. The earlier v0.9.0-alpha release temporarily used custom in-app badges; v0.10 corrects that and restores the original in-app icons.
@@ -175,6 +221,28 @@ The current binary preview is attached to [Releases · v0.10.0-alpha](https://gi
 - **Not yet verified on a physical phone:** authenticated Bika detail/chapter/reader flow and real touch/performance. The emulator had no Bika login and no real phone was attached to this build pass.
 - **History notes:** entries are stored only in app-private preferences on the device (latest 100 works, one row per source+work). Clear/remove affect only this local list; account sessions, source favourites and the reader's saved resume positions are not deleted. Bika chapter selection/resume is implemented and compile-checked, but its authenticated end-to-end path could not be exercised on the logged-out emulator.
 
+<a id="faq"></a>
+
+## FAQ · 常见问题
+
+**我该下载哪个 APK？ / Which APK should I download?**
+近几年主流手机选 `arm64-v8a`；老款 32 位手机选 `armeabi-v7a`；`x86_64` 只用于模拟器和开发测试。Most modern phones need `arm64-v8a`; older 32-bit devices need `armeabi-v7a`; `x86_64` is emulator-only.
+
+**为什么公开预览只有约 6 MB？JMComic3 / Pixiv 登录页为什么用不了？ / Why is the clean preview about 6 MB and missing some web screens?**
+clean preview 只由公开源码构建，不携带第三方网页 bundle，所以 JM/Pixiv 的 WebView 登录和依赖网页 bundle 的长尾功能不可用；原生搜索、详情、阅读器在公共接口可用时仍可工作。完整本地构建需要自备合法取得的网页资源，见 [docs/BUILDING.md](docs/BUILDING.md#prepare-the-web-sources)。The clean preview is built from public source only and intentionally bundles no third-party web assets; bring your own locally prepared bundles to build the full app.
+
+**这是官方应用吗？ / Is this an official app?**
+不是。三原色是非官方、非商业的个人爱好项目，与 Bika、JMComic3、Pixiv、Pixiv Viewer 及其维护者没有关联，也不获得背书。No affiliation or endorsement.
+
+**我的账号或历史会被上传给作者吗？ / Does the author receive my account data or history?**
+不会。没有三原色服务器；各来源账号保存在各自应用/WebView 的本地存储中，统一观看历史只保存在本机应用私有 `SharedPreferences`（最多 100 条），阅读进度按来源分别保存。There is no Sanyuanse-operated server.
+
+**安装时提示签名不一致怎么办？ / Signature mismatch when installing?**
+v0.9 及以后使用同一把发布签名密钥，可互相覆盖升级。更早的本地 debug 签名版（v0.8 及以前）签名不同：先卸载旧的三原色/合漫再安装，这会清除旧应用数据。Uninstall pre-v0.9 debug builds first.
+
+**发现 bug 或有想法去哪说？ / Where should I report bugs or ideas?**
+用 [Issues](https://github.com/lsz5h/sanyuanse/issues)（有 bug / feature 模板）反馈，写清版本、Android 版本、机型和复现步骤。**不要**贴账号 token、Cookie 或含个人信息的截图；安全问题请按 [SECURITY.md](SECURITY.md) 私下报告。
+
 ## Getting started
 
 ### Requirements
@@ -187,7 +255,7 @@ The current binary preview is attached to [Releases · v0.10.0-alpha](https://gi
 ### Build in short
 
 ```bash
-git clone <this-repo>
+git clone https://github.com/lsz5h/sanyuanse.git
 cd sanyuanse
 
 # Put the two web source bundles in app/src/main/assets/web/{jm,pixiv}

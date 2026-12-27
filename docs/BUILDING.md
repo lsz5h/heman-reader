@@ -16,6 +16,8 @@ Check what the current config expects:
 grep -R "compileSdk\\|targetSdk\\|buildToolsVersion" -n app/build.gradle.kts build-logic core | head
 ```
 
+<a id="prepare-the-web-sources"></a>
+
 ## 2. Prepare the web sources (not in Git)
 
 The source checkout compiles without the bundles, but the JM and Pixiv source tabs need their local web assets at runtime:

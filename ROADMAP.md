@@ -4,15 +4,16 @@ Status reflects the `v0.10.0-alpha` source snapshot. Items are ordered by user v
 
 ## P0 — finish the “one app” foundation
 
-- [ ] **Unify Bika detail/reading into the same MangaDetail/MangaReader contract.** Bika already has the richest native reader; JM/Pixiv manga now share a Bika-inspired manga reader, but Bika still uses its own detail stack. Abstract a common detail/chapter model and decide whether Bika becomes a backend of the shared UI or stays as reference.
+- [x] **Unified Bika detail/reading entry from search (v0.8).** Bika search results open the shared `NativeDetailScreen` with a native chapter catalogue and reuse `UnifiedMangaReader`; likes, favourites, comments and downloads stay in Bika's full native source tab.
 - [ ] **Verify host back interception from Bika search results** on gesture/predictive back devices; replace with explicit per-tab back stacks if interception is unreliable.
 - [ ] **Native settings adapters for JM and Pixiv**: bridge source `localStorage`/settings through a typed JS bridge, categorise into Appearance, Reader, Account, Network, Downloads, Privacy, Advanced; source pages remain fallback for unsupported options.
 - [ ] **Routing centre v2**: concurrent latency probing, current-line status, “auto fastest”; Pixiv image-proxy selection; validate switching sessions without accidental account logout.
-- [ ] Reading progress persistence and restore/continue for JM and Pixiv manga.
+- [x] **Reading progress persistence and restore/continue for JM and Pixiv manga (v0.7); unified history rows show current/total pages and resume at the saved page (v0.10).**
 
 ## P1 — unified library and media
 
-- [ ] Unified favourites and history (start with read-only aggregation; source badge per item).
+- [x] **Unified local watch history (v0.10):** cross-source rows with source badge, cover, last-viewed time and saved reader progress; stored only on-device (max 100 works).
+- [ ] Unified favourites (source-specific today).
 - [ ] Unified download queue and local library; blob/data download bridge for WebView sources.
 - [ ] Pixiv illustration viewer: pinch zoom, save/share, multi-page original viewer polish.
 - [ ] Pixiv novels (detail + native reader), or a clear source-page fallback.
@@ -28,9 +29,10 @@ Status reflects the `v0.10.0-alpha` source snapshot. Items are ordered by user v
 
 ## P2 — release and community
 
-- [ ] Pick final project name; update app label, package id, repository name, icon if needed.
-- [ ] Release signing outside Git; minimal R8 config and smaller APK.
-- [ ] Screenshots and a short video/GIF for README.
+- [x] **Final name and brand identity:** 三原色 / Sanyuanse (v0.6), pure-tricolor launcher/splash icon, repository rename and metadata (v0.9–v0.10).
+- [x] **Release signing outside Git, R8 release build and clean public previews on GitHub Releases (v0.9–v0.10).**
+- [x] **README screenshots from the v0.10 clean-preview emulator run (2026-12-27).**
+- [ ] Short demo video/GIF for README.
 - [ ] Reproducible build notes; maybe an optional local-asset preparation helper for more users.
 - [ ] Issue labels, good-first-issues, contribution guide refinement.
 
