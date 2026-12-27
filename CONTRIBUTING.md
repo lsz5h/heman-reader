@@ -41,7 +41,7 @@ Use the issue templates. Useful details:
 
 ## Licensing of contributions
 
-By submitting a contribution you agree it can be distributed under GPL-3.0 as part of Heman. Only contribute code you wrote or have the right to submit. Derivative work from an AGPL-3.0 upstream must be clearly marked and compatible with the project’s licensing; do not paste third-party proprietary code or assets.
+By submitting a contribution you agree it can be distributed under GPL-3.0 as part of Heman. Only contribute code you wrote or have the right to submit. Derivative work from another upstream must be clearly marked and compatible with the project’s licensing and the upstream licence; do not paste third-party proprietary code or assets. The original Pixiv Viewer web distribution is MIT-licensed and is not bundled here; keep its copyright notice if you redistribute it.
 
 ## Security
 

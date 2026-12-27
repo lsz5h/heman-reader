@@ -23,8 +23,10 @@ JM requirements:
     supply and the rights to use it.
 
 Pixiv requirements:
-  * Pixiv Viewer 1.6's web distribution directory (AGPL-3.0 upstream,
-    https://github.com/asadahimeka/pixiv-viewer-app). Obtain/build it yourself.
+  * Pixiv Viewer's web distribution directory (MIT-licensed upstream,
+    https://github.com/asadahimeka/pixiv-viewer-app, pinned reference commit
+    3ec50be7; full notice in third_party/PixivViewer-LICENSE.txt). Obtain/build
+    it yourself and keep the upstream copyright/license notice when redistributing.
 """
 
 from __future__ import annotations

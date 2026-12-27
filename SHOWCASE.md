@@ -1,0 +1,82 @@
+# 合漫 Heman · 一个课余时间做的三源阅读实验
+
+> **这是一个纯粹出于个人兴趣、非商业、非官方的 Android 实验项目。**  
+> 作者是一名高中生。做它没有融资、没有团队，也不是为了做一个“新平台”——只是想看看，能不能把自己日常使用的三个内容来源，放进一个更顺手、更统一的 App 里。
+
+![Heman 图标：红黄蓝三等分，三个来源的图标拼在一起](docs/assets/icon.png)
+
+*当前开发快照：`v0.4.2-alpha`（仍在迭代中，不代表最终形态）。*
+
+---
+
+## 为什么要做它
+
+我平时会从不同地方看漫画和插画。它们各有各的客户端或网页，各有各的底栏、搜索、设置和线路。时间久了会有一个很朴素的念头：
+
+**如果搜索一次就能同时找到三个来源；如果点开作品后不用再跳进另一个界面；如果线路和设置能在一个地方管理——会不会更像一个应用？**
+
+于是我利用课余时间，从一个开源的 Android 哔咔客户端出发，边做边学 Kotlin、Jetpack Compose、Android 工程和接口调试，慢慢把它改成现在的样子。它不是商业产品，也不替代任何原软件；如果对别人学习多源客户端、WebView 集成或 Compose 界面有一点点参考价值，就已经很开心了。
+
+## 基于什么制作
+
+Heman 不是从零写的，也不是把别人的劳动成果当成自己的。它站在几个项目的肩膀上：
+
+- **宿主与原生基础：BIKA v1.11.28（GPL-3.0）**  
+  以开源第三方哔咔客户端 [BIKA](https://github.com/shizq123/BIKA) 的完整 Android 源码为基础。哔咔的账号、原生阅读器、下载、DNS 等能力来自上游作者和贡献者。
+- **Pixiv 部分：Pixiv Viewer（MIT）**  
+  使用 [Pixiv Viewer](https://github.com/asadahimeka/pixiv-viewer-app) 的 Web 客户端作为登录/长尾功能页面，并参考其接口形态实现原生搜索、详情和看图。固定参考提交 `3ec50be7`；其 MIT 许可证与版权声明已保留在 [third_party/PixivViewer-LICENSE.txt](third_party/PixivViewer-LICENSE.txt)。
+- **JM 部分：作者本地准备的 JMComic3 2.0.26 Web 资源**  
+  在本地合法取得并整理了兼容版本的 Web 资源/source map，去掉启动强制更新与广告后内嵌为 WebView；搜索、详情、取页和图片切片还原则用 Kotlin 原生重写。**该第三方 bundle 不随本仓库分发，相关权利归原权利人；本项目不是 JMComic3 官方项目，也不声称拥有它的源代码授权。**
+- **Heman 自己的部分：统一壳与原生功能**  
+  统一搜索、搜索历史、原生详情、共享漫画阅读器、Pixiv 画廊看图、设置/线路中心、图标、文档等由作者与 AI 协作完成，按 GPL-3.0 发布。
+
+## 三个来源的链接
+
+> 下面链接用于**来源说明与可追溯**。哔咔和 JMComic3 的上游服务面向成年人；请自行确认年龄与所在地法律。本项目不托管、不生产、不销售任何内容。
+
+| 来源 | 可以直接展示的公开链接 |
+|---|---|
+| **哔咔 BIKA（第三方开源客户端）** | GitHub：<https://github.com/shizq123/BIKA> · Releases：<https://github.com/shizq123/BIKA/releases> · 上游设置里的网页入口：<https://manhuabika.com/> · 上游 Wiki：<http://picawiki.xyz/> |
+| **JMComic3** | 本地客户端 bundle 中出现的网页入口：<https://18comic.vip/>（官方公开源码仓库未可核实；本项目使用作者本地准备的资源） |
+| **Pixiv Viewer** | GitHub：<https://github.com/asadahimeka/pixiv-viewer-app> · 固定参考提交：<https://github.com/asadahimeka/pixiv-viewer-app/commit/3ec50be7> · Releases：<https://github.com/asadahimeka/pixiv-viewer-app/releases> · Web 预览：<https://pixiv.pictures> |
+| **Pixiv 官方服务** | <https://www.pixiv.net/> |
+| **HibiAPI（Pixiv API 公共实现/节点）** | <https://github.com/mixmoe/HibiAPI> |
+
+完整的来源、参考开源产品（Kotatsu / Mihon / Pix-EzViewer 等）和开发工具链接整理在 **[docs/SOURCES.md](docs/SOURCES.md)**。
+
+## 这是一个人机协作产品：DeepSeek 参与做了什么
+
+这个项目是在 **DeepSeek Harness** 中，由作者与 DeepSeek 驱动的编码智能体一起完成的。可以把它理解成一次长期的人机结对开发：
+
+- **作者（人）**：提出想做什么、体验上在意什么，决定优先级和交互，在真机上测试，判断哪些授权/资源可以使用，决定是否以及何时公开。
+- **DeepSeek（AI 工具）**：参与读代码与写代码、梳理接口、调试编译与运行问题、设计测试清单、整理架构和文档，也帮忙生成了图标等素材。
+- AI 会犯错，例如把上游许可证记错、误用 OAuth 客户端——这些错误最终也由人机一起发现、纠正并承担后果。项目里仍明确标注了不少“尚未真机验证”或“已知限制”的部分，不会把 AI 生成等同于正确。
+
+DeepSeek 是这次开发使用的 AI 工具（官网：<https://www.deepseek.com/>，GitHub：<https://github.com/deepseek-ai>），不是 Heman 的出资方、官方背书方或版权共有人。**人的兴趣、审美、取舍和责任感，是这个小项目真正的出发点。**
+
+## 现在的它是什么样子
+
+从一个只把三个入口塞进底栏的粗糙原型，慢慢变成了：
+
+- 底栏只有 **首页 / 搜索 / 我的**，品牌不再是顶层导航；
+- 输入一个关键词，**哔咔、JMComic3、Pixiv 并发原生搜索**，各自独立显示加载/出错/重试；
+- 有 **搜索历史**；
+- JM 与 Pixiv 漫画共用一套深色 **原生漫画阅读器**（进度、上一页/下一页、按需加载、单页重试）；
+- Pixiv 插画保留单独的 **画廊式左右翻看**；
+- 自己的原生详情页、原生设置入口、JM/Pixiv 手动线路切换与自动回退；
+- 红黄蓝三等分的三源拼图图标。
+
+它现在还不是一个成熟产品：统一书架/下载、更完整的设置原生适配、Pixiv 小说原生阅读等还在路上。更多功能现状与已知限制见 [README.md](README.md) 和 [ROADMAP.md](ROADMAP.md)。
+
+## 边界与感谢
+
+- **非官方、非商业、个人兴趣项目**，与 Bika、JMComic3、Pixiv、Pixiv Viewer 及其维护者均无隶属或背书关系。
+- 仓库**不包含**第三方 Web bundle、APK、签名密钥、账号 token 或用户数据，也**不托管任何漫画/插画内容**。
+- 上游项目的许可证与声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)；引用来源时请保留原作者署名。
+- 尤其感谢 BIKA、Pixiv Viewer、HibiAPI 以及所有开源 Android/Kotlin 工具的作者。没有他们公开的工作与文档，这个课余项目不会存在。
+
+> 如果这个项目未来能公开，希望它首先被记住的是：**一个学生因为好奇和喜欢，拉着 AI 一起认真做出来的小东西。**
+
+---
+
+*English one-liner: Heman is a non-commercial, unofficial hobby Android project by a student, built with DeepSeek AI assistance on top of open-source Bika and Pixiv Viewer and locally prepared JMComic3 web resources. All rights to third-party works remain with their owners.*

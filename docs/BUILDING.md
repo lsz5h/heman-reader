@@ -29,7 +29,7 @@ Both directories are **git-ignored** and deliberately absent from this repo.
 
 ### Pixiv Viewer
 
-The app uses the web distribution from Pixiv Viewer 1.6, which corresponds to upstream commit `3ec50be7` of <https://github.com/asadahimeka/pixiv-viewer-app> (AGPL-3.0). Obtain/build that distribution yourself and place its web root (`index.html`, `js/`, `css/`, `img/`, etc.) at `--pixiv-source`.
+The app uses the web distribution from Pixiv Viewer (the Android wrapper we started from reports version 1.6; the pinned web package is `1.25.5`), corresponding to upstream commit `3ec50be7` of <https://github.com/asadahimeka/pixiv-viewer-app>. The upstream license is **MIT** (Copyright (c) 2023 Yumine Sakura; full text saved at `third_party/PixivViewer-LICENSE.txt`). Obtain/build that distribution yourself and place its web root (`index.html`, `js/`, `css/`, `img/`, etc.) at `--pixiv-source`. Keep the upstream license and copyright notice if you redistribute it.
 
 ### JMComic3
 

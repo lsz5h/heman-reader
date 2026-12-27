@@ -24,11 +24,30 @@ Heman is an experimental Android app that puts three different content sources b
 
 | Source | Role in the app | Implementation |
 |---|---|---|
-| **BIKA / 哔咔** | The native host | Built from the official open-source [BIKA v1.11.28](https://github.com/shizq123/BIKA) codebase (Kotlin, Jetpack Compose, Hilt, Room, Ktor, Coil) |
+| **BIKA / 哔咔** | The native host | Built from the open-source third-party [BIKA v1.11.28](https://github.com/shizq123/BIKA) codebase (Kotlin, Jetpack Compose, Hilt, Room, Ktor, Coil) |
 | **JMComic3** | Comic source | The app's bundled web client, embedded in a persistent WebView for login/account-specific long-tail screens, plus a native search/detail/reader built on top of the same API |
 | **Pixiv Viewer** | Illustration / manga source | The open-source Pixiv Viewer 1.6 web distribution for login/settings, plus native search, native details and a native reader/gallery |
 
 The goal is not to be three bookmarked web apps. It is one app with a shared search box, shared search history, shared visual language, native reading surfaces, and one place to manage routing and source settings.
+
+## 关于这个项目 · A personal hobby project
+
+**合漫（Heman）是一个纯粹出于个人兴趣、在课余时间慢慢做出来的非商业实验项目。** 它不是公司产品，不是任何官方客户端，也不以盈利、引流或替代原软件为目的。最初只是想做一个实验：能不能把自己日常使用的三个内容来源，放进一个更顺手、更统一的 Android 应用里，同时借这个过程学习 Kotlin、Jetpack Compose 和真实项目里的软件工程。
+
+**它是基于什么做的**
+
+- 以开源第三方哔咔客户端 **BIKA v1.11.28**（GPL-3.0）的完整 Android 源码作为原生宿主和基础架构；账号、阅读器、下载、DNS 等很多能力来自上游作者。
+- 接入开源的 **Pixiv Viewer** Web 客户端（上游仓库 `asadahimeka/pixiv-viewer-app`，固定参考提交 `3ec50be7`，MIT 许可）。网页发行包仅在本地准备，不随本仓库公开分发。
+- JMComic3 部分来自作者在本地使用的一份 **JMComic3 2.0.26** 客户端 Web 资源及其 source map：去掉了启动更新/广告，并在其 API 形态之上实现了原生搜索、详情和阅读。该 bundle 不随本仓库公开分发，相关权利归原权利人；本项目不是 JMComic3 官方产品，也不声称已取得其源代码授权。
+- 原生统一搜索、详情、阅读器、设置与线路入口、图标、文档等 Heman 新增部分由作者与 AI 协作完成，按 GPL-3.0 发布。
+
+完整的上游链接、开源项目、API 服务和开发工具链接见 **[docs/SOURCES.md](docs/SOURCES.md)**；一份可以直接用于项目展示/发布介绍的文案见 **[SHOWCASE.md](SHOWCASE.md)**。
+
+**DeepSeek 人机协作声明**
+
+Heman 是在 **DeepSeek Harness** 中借助 DeepSeek 驱动的编码智能体完成的一个人机协作产品。DeepSeek 参与代码阅读与实现、接口侦查、调试、测试方案、架构整理、文档编写与图标素材制作；作者负责提出目标、体验取舍、真机测试、资源使用决定和最终发布。AI 会犯错，代码中也明确标注了尚未完成真机验证的部分；项目不把“AI 生成”当作正确性的保证。DeepSeek 是本次开发使用的 AI 工具，不是本项目的出资方、官方背书方或共同权利人。
+
+> **Adult-content notice / 适龄提示：** Some upstream sources (BIKA and JMComic3) are services intended for adults. Heman does not produce, host or sell content. Links in the source docs are for attribution only; do not access them if you are not legally an adult in your jurisdiction. / 部分上游来源面向成年人；本仓库不托管、不生产任何内容，来源链接仅供说明，请自行遵守所在地法律。
 
 ## Feature status (v0.4.2-alpha)
 
@@ -118,12 +137,13 @@ This repository is **not** a redistribution of the three full apps. In particula
 |---|---|---|
 | BIKA v1.11.28 source | Yes, forked from upstream Git history | GPL-3.0. Original repository: <https://github.com/shizq123/BIKA> |
 | Heman changes | Yes | GPL-3.0 (as a derivative of Bika; see [LICENSE](LICENSE)) |
-| Pixiv Viewer app/source | No (only public upstream links) | AGPL-3.0. Upstream: <https://github.com/asadahimeka/pixiv-viewer-app>, commit `3ec50be7`; build/obtain it yourself and comply with AGPL when distributing builds that include it |
+| Pixiv Viewer app/source | No (only public upstream links) | **MIT**. Upstream: <https://github.com/asadahimeka/pixiv-viewer-app>, commit `3ec50be7`; copyright notice and full MIT text retained in [third_party/PixivViewer-LICENSE.txt](third_party/PixivViewer-LICENSE.txt). Obtain/build the web distribution yourself; keep the notice if you redistribute it |
+| HibiAPI (public API implementation / nodes) | No | Apache-2.0 upstream: <https://github.com/mixmoe/HibiAPI>; Heman calls public community nodes of the Pixiv API family, not a Heman-operated service |
 | JMComic3 web bundle | No | Third-party proprietary material; distribution rights are not granted by this repo. Bring your own legally obtained/prepared local bundle; see docs/BUILDING.md |
 | Logos / brand names | Referenced for interoperability and source identification | Trademarks of their respective owners; this is an unofficial project |
 | Gradle dependencies | Fetch from Maven repositories, not vendored | Their own licenses; see dependency manifests |
 
-> If you fork and publish an APK or a repository containing the third-party web bundles, **you** are responsible for having the right to redistribute them and for complying with all applicable licenses (including AGPL-3.0 for Pixiv Viewer if its code/distribution is included). This repository deliberately stays on the safe side by keeping those bundles out of Git.
+> If you fork and publish an APK or a repository containing third-party web bundles or logos, **you** are responsible for having the right to redistribute them and for complying with all applicable licenses (including retaining the MIT copyright notice for Pixiv Viewer if its code/distribution is included, and any permission required for JMComic3 material). This repository deliberately stays on the safe side by keeping those bundles out of Git.
 
 ## Getting started
 
@@ -176,7 +196,7 @@ scripts/                 Local asset preparation and repository hygiene checks
 
 ## Disclaimer
 
-Heman is an **unofficial** integration project. It is not affiliated with or endorsed by Bika, JMComic3, Pixiv, Pixiv Viewer, or their maintainers. All content belongs to its respective providers; use the app in accordance with the terms and laws that apply to you. No copyrighted content is hosted by this repository.
+Heman is an **unofficial**, non-commercial personal hobby project. It is not affiliated with or endorsed by Bika, JMComic3, Pixiv, Pixiv Viewer, or their maintainers. All content belongs to its respective providers; use the app in accordance with the terms and laws that apply to you. No copyrighted content is hosted by this repository. Some upstream services are intended for adults — see the notice above.
 
 ## License
 
