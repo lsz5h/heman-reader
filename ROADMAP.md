@@ -1,6 +1,6 @@
 # Roadmap
 
-Status reflects the `v0.11.1-alpha` source snapshot. Items are ordered by user value and dependency, not by promised dates.
+Status reflects the `v0.11.2-alpha` source snapshot. Items are ordered by user value and dependency, not by promised dates.
 
 ## P0 — finish the “one app” foundation
 
@@ -19,6 +19,7 @@ Status reflects the `v0.11.1-alpha` source snapshot. Items are ordered by user v
 - [ ] Pixiv illustration viewer: pinch zoom, save/share, multi-page original viewer polish.
 - [ ] Pixiv novels (detail + native reader), or a clear source-page fallback.
 - [x] **Segmented search loading (v0.11):** Bika / JMComic3 / Pixiv server pages append independently with auto-load near the grid end and a manual 「加载更多」 fallback; de-duplicated cards stay on screen on a later-page error.
+- [x] **Canonical search prompts + per-source language mapping (v0.11.2):** unified Chinese chips map to Bika/JM Chinese titles and Pixiv Japanese tags; unknown words pass through; history aliases normalize; pagination keeps the applied variant.
 - [ ] Search result type filters (illustration / manga / novel) and further source-specific filters.
 - [ ] Unified reader settings (direction, brightness, auto-append etc.).
 

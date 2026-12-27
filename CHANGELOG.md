@@ -4,6 +4,24 @@
 
 This is an early source repository. Versions before `v0.4.2-alpha` were developed locally and are recorded here for context; the public source snapshot starts at `v0.5.0-alpha`.
 
+## v0.11.2-alpha — 2026-12-27 (canonical search prompts + per-source language mapping)
+
+**One canonical prompt, per-source query language**
+
+- New `SearchKeywordPlanner.kt`: an offline, conservative alias table maps one canonical Chinese label / common alias to per-source query variants. No network translation, no model call.
+- Suggested chips now use one consistent set: 原神 / 初音未来 / 蔚蓝档案 / Fate/stay night / 葬送的芙莉莲 / 同人. Removed the mixed 初音ミク label and the unreliable 韩漫 → Pixiv mapping; free-text 韩漫 still searches all sources unchanged.
+- Examples: `初音未来` (or alias 初音ミク / Hatsune Miku) → Bika/JMComic3 primary `初音未来`, Pixiv primary `初音ミク` (fallback 初音未来, Hatsune Miku); `蔚蓝档案` → Bika/JM `蔚蓝档案`, Pixiv `ブルーアーカイブ` (fallbacks ブルアカ, Blue Archive, 蔚蓝档案); `葬送的芙莉莲` → Bika/JM `葬送的芙莉莲`, Pixiv `葬送のフリーレン` (fallbacks Frieren, 葬送的芙莉莲); Fate/stay night/fsn, 原神/Genshin Impact and 同人/doujin are also aliased. Input normalization uses NFKC + trim/collapse spaces + lowercase.
+- `UnifiedSearchViewModel`: each search builds a `SearchQueryPlan` and sets `state.searchedQuery` to the canonical label (the search box snaps to it on submit). The first variant is primary. If a source's first page has zero visible items (or errors), the next variant is tried. Whichever variant succeeded is stored in `SourceSearchState.appliedQuery`; `loadMore`, retry-source and pagination reuse that exact variant, so results never switch language mid-list. Unknown queries pass through unchanged.
+- `UnifiedRouting.recentSearches()` and `addSearchQuery()` canonicalize stored labels, so old `初音ミク` history chips show as `初音未来` and deduplicate against the canonical entry. New searches store the canonical label.
+- Titles/authors remain the original metadata returned by each source; no machine translation was added (as agreed in the plan).
+
+**Tests and builds**
+
+- New `app/src/test/kotlin/com/shizq/bika/ui/SearchKeywordPlannerTest.kt`: 6 tests covering canonical suggestion labels, per-source primaries, case/width/space normalization, unknown query pass-through, Blue Archive mapping and self-resolving suggestions. NAS `:app:testDebugUnitTest --tests com.shizq.bika.ui.SearchKeywordPlannerTest`: 6 tests, 0 failures/errors.
+- Full debug build (NAS internal test key, not published) installed on Android 11 x86_64 emulator: search intro shows 原神 / 初音未来 / 蔚蓝档案 / Fate/stay night / 葬送的芙莉莲 / 同人; tapping 初音未来 → JMComic3 116 / Pixiv 30; old recent chip 初音ミク appeared normalized as 初音未来. Full hashes: arm64 `b2fc6c6a3391e2efb1a1092ae61a33534ca280eb205a369e780722bd21aac03e`, armv7 `52020569d6640b4f9c2669ff47a99005fe89c8854e48bba96f3085b403709f00`, x86_64 `d1a76bd311533537bde06578353627f45471f78553b5a959f145c3a0c39284f9`.
+- Clean public release build on NAS `:app:assembleRelease` 2m31s, signed with existing release key (v2/v3 valid, cert `c579…61c8`): arm64-v8a 6,309,159 B `3afecca77b20e34d8e4f4a8a2cbf19ac399e9aa73428325bddae7c032ae31431`; armeabi-v7a 6,305,067 B `57cb3e61a2b2152018e1711055aa7cea1cfa24d438a44273e3c1d4deea575607`; x86_64 6,305,057 B `7468111a8f4de853d84d61ff224b8a4177e975e9c95b3ab23be0997fb7af0699`. Clean signed x86_64 installed fresh: versionCode 84, UI v0.11.2-alpha; search intro shows only canonical chips; tapping 初音未来 returned JMComic3 116 / Pixiv 27 (clean logged-out data, Bika error card as expected).
+- `SANYUANSE_VERSION` → `v0.11.2-alpha`, `versionCode` 83 → 84; upstream versionName 1.11.28 unchanged. Version constants in docs/README/ROADMAP/SHOWCASE/SOURCES/ARCHITECTURE updated to v0.11.2.
+
 ## v0.11.1-alpha — 2026-12-27 (UI cleanup: compact search, home and bottom bar; less copy)
 
 - **Search screen rebuilt for space**: removed the large “搜索” title, subtitle, pink “同一个关键词，三份答案” card and “怎么用” instruction card. The page top is now only the search field (12 dp side padding, 4 dp top). Empty/intro state keeps only functional chips: recent searches as a compact horizontal chip row with a small 清空 action, plus the suggested-keyword chips (no headings/paragraphs).

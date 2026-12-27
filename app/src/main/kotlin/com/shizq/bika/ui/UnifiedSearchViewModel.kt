@@ -53,6 +53,8 @@ data class SourceSearchState(
     val nextPage: Int = 1,
     /** Bika/JM expose a real total; Pixiv's public search nodes do not. */
     val totalKnown: Boolean = true,
+    /** Actual source-language query that produced the current page/first result. */
+    val appliedQuery: String? = null,
 )
 
 data class UnifiedSearchUiState(
@@ -103,6 +105,7 @@ class UnifiedSearchViewModel @Inject constructor(
 
     private val jmClient = JmSearchClient()
     private val pixivClient = PixivSearchClient()
+    private var activePlan: SearchQueryPlan? = null
     private var searchJobs: List<Job> = emptyList()
     private val loadMoreJobs = mutableMapOf<UnifiedSource, Job>()
 
@@ -139,20 +142,21 @@ class UnifiedSearchViewModel @Inject constructor(
 
     fun retrySource(source: UnifiedSource) {
         val query = state.searchedQuery ?: return
+        val plan = activePlan ?: SearchKeywordPlanner.plan(query)
         loadMoreJobs.remove(source)?.cancel()
         // Re-run one source only, leaving the other two sections untouched.
         when (source) {
             UnifiedSource.BIKA -> {
                 state = state.copy(bika = SourceSearchState(loading = true))
-                viewModelScope.launch { runBika(query) }
+                viewModelScope.launch { runBika(plan) }
             }
             UnifiedSource.JM -> {
                 state = state.copy(jm = SourceSearchState(loading = true))
-                viewModelScope.launch { runJm(query) }
+                viewModelScope.launch { runJm(plan) }
             }
             UnifiedSource.PIXIV -> {
                 state = state.copy(pixiv = SourceSearchState(loading = true))
-                viewModelScope.launch { runPixiv(query) }
+                viewModelScope.launch { runPixiv(plan) }
             }
         }
     }
@@ -167,11 +171,15 @@ class UnifiedSearchViewModel @Inject constructor(
         val current = state.sourceStateOf(source)
         if (current.loading || current.loadingMore || !current.hasMore) return
         val requestedPage = current.nextPage
+        val plan = activePlan
+        // Never switch language/variant between pages: continue with the exact
+        // query that produced this source's current results.
+        val sourceQuery = current.appliedQuery ?: plan?.queriesFor(source)?.firstOrNull() ?: query
         loadMoreJobs[source]?.cancel()
         state = state.withSourceState(source, current.copy(loadingMore = true, loadMoreError = null))
         loadMoreJobs[source] = viewModelScope.launch {
             val next = try {
-                fetchPage(source, query, requestedPage)
+                fetchPage(source, sourceQuery, requestedPage)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -202,6 +210,7 @@ class UnifiedSearchViewModel @Inject constructor(
                     totalKnown = next.totalKnown,
                     hasMore = next.hasMore,
                     nextPage = next.nextPage,
+                    appliedQuery = sourceQuery,
                 ),
             )
         }
@@ -217,18 +226,25 @@ class UnifiedSearchViewModel @Inject constructor(
         searchJobs = emptyList()
         loadMoreJobs.values.forEach { it.cancel() }
         loadMoreJobs.clear()
+        activePlan = null
     }
 
     private fun search(rawQuery: String, force: Boolean) {
-        val query = rawQuery.trim()
+        if (rawQuery.isBlank()) return
+        val plan = SearchKeywordPlanner.plan(rawQuery)
+        val query = plan.canonicalQuery
         if (query.isEmpty()) return
         if (!force && state.searchedQuery == query && !state.isSearching && state.bika.error == null &&
             state.jm.error == null && state.pixiv.error == null
-        ) return
+        ) {
+            if (state.query != query) state = state.copy(query = query)
+            return
+        }
         cancelSearch()
         val recentSearches = UnifiedRouting.addSearchQuery(query)
+        activePlan = plan
         state = UnifiedSearchUiState(
-            query = rawQuery,
+            query = query,
             recentSearches = recentSearches,
             searchedQuery = query,
             bika = SourceSearchState(loading = true),
@@ -236,25 +252,49 @@ class UnifiedSearchViewModel @Inject constructor(
             pixiv = SourceSearchState(loading = true),
         )
         searchJobs = listOf(
-            viewModelScope.launch { runBika(query) },
-            viewModelScope.launch { runJm(query) },
-            viewModelScope.launch { runPixiv(query) },
+            viewModelScope.launch { runBika(plan) },
+            viewModelScope.launch { runJm(plan) },
+            viewModelScope.launch { runPixiv(plan) },
         )
     }
 
-    private suspend fun runBika(query: String) {
-        val next = searchSource { fetchPage(UnifiedSource.BIKA, query, 1) }
-        if (state.searchedQuery == query) state = state.copy(bika = next)
+    private suspend fun runBika(plan: SearchQueryPlan) {
+        val next = searchSource { fetchFirstPage(UnifiedSource.BIKA, plan) }
+        if (state.searchedQuery == plan.canonicalQuery) state = state.copy(bika = next)
     }
 
-    private suspend fun runJm(query: String) {
-        val next = searchSource { fetchPage(UnifiedSource.JM, query, 1) }
-        if (state.searchedQuery == query) state = state.copy(jm = next)
+    private suspend fun runJm(plan: SearchQueryPlan) {
+        val next = searchSource { fetchFirstPage(UnifiedSource.JM, plan) }
+        if (state.searchedQuery == plan.canonicalQuery) state = state.copy(jm = next)
     }
 
-    private suspend fun runPixiv(query: String) {
-        val next = searchSource { fetchPage(UnifiedSource.PIXIV, query, 1) }
-        if (state.searchedQuery == query) state = state.copy(pixiv = next)
+    private suspend fun runPixiv(plan: SearchQueryPlan) {
+        val next = searchSource { fetchFirstPage(UnifiedSource.PIXIV, plan) }
+        if (state.searchedQuery == plan.canonicalQuery) state = state.copy(pixiv = next)
+    }
+
+    /**
+     * Load page 1 using the source's primary localized query. Only when that
+     * page is empty do we try the next alias variant; whichever variant succeeds
+     * is stored in [SourceSearchState.appliedQuery] for retries/pagination.
+     */
+    private suspend fun fetchFirstPage(source: UnifiedSource, plan: SearchQueryPlan): SourceSearchState {
+        val variants = plan.queriesFor(source)
+        var lastEmpty: SourceSearchState? = null
+        var lastError: Exception? = null
+        for ((index, variant) in variants.withIndex()) {
+            try {
+                val page = fetchPage(source, variant, 1).copy(appliedQuery = variant)
+                if (page.items.isNotEmpty()) return page
+                lastEmpty = page
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e
+            }
+            if (index == variants.lastIndex) break
+        }
+        return lastEmpty ?: throw (lastError ?: IllegalStateException("搜索服务暂时不可用"))
     }
 
     private suspend fun fetchPage(source: UnifiedSource, query: String, page: Int): SourceSearchState =

@@ -203,7 +203,7 @@ private fun SearchIntro(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            listOf("原神", "初音ミク", "蔚蓝档案", "Fate", "葬送的芙莉莲", "韩漫", "同人").forEach { keyword ->
+            SearchKeywordPlanner.suggestedLabels.forEach { keyword ->
                 SearchSuggestionChip(keyword, onClick = { onPickHistory(keyword) })
             }
         }

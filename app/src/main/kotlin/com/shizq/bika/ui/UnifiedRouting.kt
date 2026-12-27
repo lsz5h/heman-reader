@@ -92,14 +92,16 @@ object UnifiedRouting {
     fun recentSearches(): List<String> {
         return prefs?.getString(KEY_SEARCH_HISTORY, null)
             ?.split('\n')
-            ?.map { it.trim() }
+            ?.map { SearchKeywordPlanner.plan(it).canonicalQuery }
             ?.filter { it.isNotEmpty() }
             ?.distinct()
             ?: emptyList()
     }
 
     fun addSearchQuery(raw: String): List<String> {
-        val query = raw.trim().replace('\n', ' ').take(80)
+        // Old history may contain a Japanese/English alias from earlier builds;
+        // normalize it to the same canonical label so the chip row stays in one language.
+        val query = SearchKeywordPlanner.plan(raw.replace('\n', ' ')).canonicalQuery.take(80)
         if (query.isEmpty()) return recentSearches()
         val next = (listOf(query) + recentSearches().filterNot { it.equals(query, ignoreCase = true) }).take(20)
         prefs?.edit()?.putString(KEY_SEARCH_HISTORY, next.joinToString("\n"))?.apply()
