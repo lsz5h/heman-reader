@@ -18,7 +18,7 @@ android {
         // Unified build: separate applicationId so it can be installed next to
         // the user's existing official/compat BIKA without signature conflict.
         applicationId = "com.shizq.bika.unified"
-        versionCode = 85
+        versionCode = 86
         versionName = "1.11.28"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

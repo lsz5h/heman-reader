@@ -44,25 +44,63 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /** User-visible Sanyuanse version; the upstream versionName stays 1.11.28 for package compatibility. */
-const val SANYUANSE_VERSION = "v0.12.0-alpha"
+const val SANYUANSE_VERSION = "v0.13.0-beta.1"
 
 const val SANYUANSE_GITHUB_RELEASES_URL = "https://github.com/lsz5h/sanyuanse/releases"
 
 private const val GITHUB_RELEASES_API =
     "https://api.github.com/repos/lsz5h/sanyuanse/releases?per_page=50"
 
-internal data class UnifiedSemver(val major: Int, val minor: Int, val patch: Int) : Comparable<UnifiedSemver> {
-    override fun compareTo(other: UnifiedSemver): Int =
-        compareValuesBy(this, other, { it.major }, { it.minor }, { it.patch })
+internal enum class UnifiedReleaseStage(val rank: Int) {
+    ALPHA(0),
+    BETA(1),
+    RC(2),
+    STABLE(3),
 }
 
-/** Parses v0.11.0-alpha / 0.11.0 style tags; suffixes such as -alpha do not affect ordering. */
+internal data class UnifiedSemver(
+    val major: Int,
+    val minor: Int,
+    val patch: Int,
+    val stage: UnifiedReleaseStage = UnifiedReleaseStage.STABLE,
+    val stageNumber: Int = 0,
+) : Comparable<UnifiedSemver> {
+    override fun compareTo(other: UnifiedSemver): Int =
+        compareValuesBy(
+            this,
+            other,
+            { it.major },
+            { it.minor },
+            { it.patch },
+            { it.stage.rank },
+            { it.stageNumber },
+        )
+}
+
+private val SANYUAN_VERSION_PATTERN = Regex(
+    """^v?(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)(?:\.(\d+))?)?$""",
+    RegexOption.IGNORE_CASE,
+)
+
+/**
+ * Parses release tags such as v0.13.0-beta.1 and 0.13.0. Within the same
+ * major.minor.patch, alpha < beta < rc < stable; numbered pre-releases sort
+ * numerically, so beta.2 < beta.10 < the final v0.13.0.
+ */
 internal fun parseSanyuanVersion(raw: String): UnifiedSemver? {
-    val match = Regex("""v?(\d+)\.(\d+)\.(\d+)""", RegexOption.IGNORE_CASE).find(raw) ?: return null
+    val match = SANYUAN_VERSION_PATTERN.matchEntire(raw.trim()) ?: return null
+    val stage = when (match.groupValues[4].lowercase()) {
+        "alpha" -> UnifiedReleaseStage.ALPHA
+        "beta" -> UnifiedReleaseStage.BETA
+        "rc" -> UnifiedReleaseStage.RC
+        else -> UnifiedReleaseStage.STABLE
+    }
     return UnifiedSemver(
         major = match.groupValues[1].toIntOrNull() ?: return null,
         minor = match.groupValues[2].toIntOrNull() ?: return null,
         patch = match.groupValues[3].toIntOrNull() ?: return null,
+        stage = stage,
+        stageNumber = match.groupValues[5].toIntOrNull() ?: 0,
     )
 }
 
