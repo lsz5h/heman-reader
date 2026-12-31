@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 
@@ -98,8 +99,10 @@ private fun searchHttpClient(): OkHttpClient = OkHttpClient.Builder()
 internal class JmSearchClient(
     private val http: OkHttpClient = searchHttpClient(),
 ) {
-    @Volatile
-    private var hostCache: List<String>? = null
+    private val pagesHostByAlbum = ConcurrentHashMap<String, String>()
+
+    private fun elapsedMsSince(startedNanos: Long): Long =
+        ((System.nanoTime() - startedNanos) / 1_000_000L).coerceAtLeast(1L)
 
     suspend fun search(query: String, page: Int = 1): JmSearchPage = withContext(Dispatchers.IO) {
         val hosts = try {
@@ -109,12 +112,19 @@ internal class JmSearchClient(
         }
         var lastError: Exception? = null
         for (host in orderedHosts(hosts)) {
+            val started = System.nanoTime()
             try {
-                return@withContext searchOnHost(host, query, page)
+                val result = searchOnHost(host, query, page)
+                JmRouteHealth.recordSuccess(host, elapsedMsSince(started))
+                return@withContext result
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
+                JmRouteHealth.recordFailure(host)
                 lastError = e
             }
         }
+        JmRouteHealth.invalidateHosts()
         throw lastError ?: IOException("JM 搜索服务暂时不可用")
     }
 
@@ -127,10 +137,13 @@ internal class JmSearchClient(
         try {
             val started = System.nanoTime()
             searchOnHost(host, "test", 1)
-            ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L)
+            val elapsed = elapsedMsSince(started)
+            JmRouteHealth.recordSuccess(host, elapsed)
+            elapsed
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
+            JmRouteHealth.recordFailure(host)
             null
         }
     }
@@ -143,10 +156,19 @@ internal class JmSearchClient(
         }
     }
 
-    private fun orderedHosts(hosts: List<String>): List<String> {
+    private fun orderedHosts(hosts: List<String>, avoidHost: String? = null): List<String> {
+        val ranked = JmRouteHealth.ordered(hosts)
+        val filtered = if (avoidHost != null && ranked.size > 1) {
+            ranked.filterNot { it == avoidHost }.ifEmpty { ranked }
+        } else {
+            ranked
+        }
         val preferred = UnifiedRouting.selectedJmHost
-        val distinct = hosts.distinct()
-        return if (preferred != null) listOf(preferred) + distinct.filterNot { it == preferred } else distinct
+        return if (preferred != null && preferred != avoidHost) {
+            listOf(preferred) + filtered.filterNot { it == preferred }
+        } else {
+            filtered
+        }
     }
 
     suspend fun album(id: String): JmAlbumDetail = withContext(Dispatchers.IO) {
@@ -167,8 +189,12 @@ internal class JmSearchClient(
         )
     }
 
-    suspend fun pages(id: String): JmReadData = withContext(Dispatchers.IO) {
-        val data = requestWithFallback("comic_read", mapOf("id" to id))
+    suspend fun pages(id: String, avoidHost: String? = null): JmReadData = withContext(Dispatchers.IO) {
+        val data = requestWithFallback(
+            "comic_read",
+            mapOf("id" to id),
+            avoidHost = avoidHost,
+        ) { host -> pagesHostByAlbum[id] = host }
         val pageList = (data["images"] as? JsonArray).orEmpty().mapNotNull { element ->
             val obj = element as? JsonObject ?: return@mapNotNull null
             val url = obj["image"].asText()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
@@ -184,20 +210,35 @@ internal class JmSearchClient(
         )
     }
 
-    private fun requestWithFallback(endpoint: String, params: Map<String, String>): JsonObject {
+    fun lastPageHost(id: String): String? = pagesHostByAlbum[id]
+
+    private fun requestWithFallback(
+        endpoint: String,
+        params: Map<String, String>,
+        avoidHost: String? = null,
+        onSuccessHost: ((String) -> Unit)? = null,
+    ): JsonObject {
         val hosts = try {
             cachedOrDiscoverHosts()
         } catch (_: Exception) {
             FALLBACK_HOSTS
         }
         var lastError: Exception? = null
-        for (host in orderedHosts(hosts)) {
+        for (host in orderedHosts(hosts, avoidHost)) {
+            val started = System.nanoTime()
             try {
-                return requestOnHost(host, endpoint, params)
+                val result = requestOnHost(host, endpoint, params)
+                JmRouteHealth.recordSuccess(host, elapsedMsSince(started))
+                onSuccessHost?.invoke(host)
+                return result
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
+                JmRouteHealth.recordFailure(host)
                 lastError = e
             }
         }
+        if (avoidHost == null) JmRouteHealth.invalidateHosts()
         throw lastError ?: IOException("JM 服务暂时不可用")
     }
 
@@ -228,8 +269,7 @@ internal class JmSearchClient(
     }
 
     private fun cachedOrDiscoverHosts(): List<String> {
-        hostCache?.let { if (it.isNotEmpty()) return it }
-        var lastError: Exception? = null
+        JmRouteHealth.cachedHosts()?.let { return it }
         for (url in HOST_LIST_URLS) {
             try {
                 val request = Request.Builder().url(url).get().build()
@@ -245,16 +285,14 @@ internal class JmSearchClient(
                     ?.filter { it.isNotEmpty() }
                     .orEmpty()
                 if (servers.isNotEmpty()) {
-                    hostCache = servers
+                    JmRouteHealth.updateHosts(servers)
                     return servers
                 }
             } catch (e: Exception) {
-                lastError = e
             }
         }
-        return FALLBACK_HOSTS.also { hostCache = it }.also {
-            if (lastError == null) lastError = IOException("empty host list")
-        }
+        JmRouteHealth.updateHosts(FALLBACK_HOSTS)
+        return FALLBACK_HOSTS
     }
 
     private fun decryptHostList(encrypted: String): String {

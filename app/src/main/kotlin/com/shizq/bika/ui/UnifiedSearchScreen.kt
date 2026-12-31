@@ -1,7 +1,6 @@
 package com.shizq.bika.ui
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
@@ -136,11 +135,11 @@ fun UnifiedSearchScreen(
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(6.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    focusedBorderColor = ComposeColor.Transparent,
                     unfocusedBorderColor = ComposeColor.Transparent,
                 ),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -186,8 +185,8 @@ private fun SearchCandidatePanel(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(0.dp),
+        color = MaterialTheme.colorScheme.background,
     ) {
         Column(modifier = Modifier.padding(vertical = 2.dp)) {
             candidates.forEach { candidate ->
@@ -283,10 +282,10 @@ private fun SearchIntro(
 private fun SearchSuggestionChip(text: String, onClick: () -> Unit) {
     Surface(
         modifier = Modifier
-            .clip(RoundedCornerShape(11.dp))
+            .clip(RoundedCornerShape(4.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(11.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(4.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Text(
             text,
@@ -470,52 +469,64 @@ private fun SourceResultTab(
     modifier: Modifier = Modifier,
 ) {
     val style = styleOf(source)
-    Surface(
+    val contentColor = if (selected) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val countText = when {
+        state.loading -> "搜索中…"
+        state.error != null -> "出错"
+        state.totalKnown && state.total > 0 -> "${state.total} 条"
+        state.items.isNotEmpty() -> "${state.items.size} 条"
+        else -> "0 条"
+    }
+    Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        color = if (selected) style.accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerLow,
-        border = if (selected) BorderStroke(1.5.dp, style.accent) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-        tonalElevation = if (selected) 1.dp else 0.dp,
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 5.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
             Image(
                 painter = painterResource(style.iconRes),
                 contentDescription = style.label,
-                modifier = Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)),
+                modifier = Modifier.size(16.dp).clip(RoundedCornerShape(3.dp)),
             )
             Spacer(Modifier.width(4.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    style.label,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = when {
-                        state.loading -> "搜索中…"
-                        state.error != null -> "出错 · 查看"
-                        state.totalKnown && state.total > 0 -> "${state.total} 条"
-                        state.items.isNotEmpty() -> "${state.items.size} 条"
-                        else -> "0 条"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (state.error != null) MaterialTheme.colorScheme.error
-                    else if (selected) style.accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Text(
+                style.label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
+        Spacer(Modifier.height(1.dp))
+        Text(
+            text = countText,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (state.error != null) {
+                MaterialTheme.colorScheme.error
+            } else {
+                contentColor.copy(alpha = if (selected) 0.85f else 0.7f)
+            },
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(4.dp))
+        Box(
+            modifier = Modifier
+                .width(26.dp)
+                .height(2.dp)
+                .background(if (selected) MaterialTheme.colorScheme.primary else ComposeColor.Transparent),
+        )
     }
 }
 
@@ -523,8 +534,8 @@ private fun SourceResultTab(
 private fun SourceLoadingRow(style: SearchSourceStyle) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(4.dp),
+        color = MaterialTheme.colorScheme.background,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -545,8 +556,8 @@ private fun SourceLoadingRow(style: SearchSourceStyle) {
 private fun SourceEmptyRow(style: SearchSourceStyle) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(4.dp),
+        color = MaterialTheme.colorScheme.background,
     ) {
         Text(
             "${style.label} 没有找到结果，换个关键词试试。",
@@ -569,21 +580,21 @@ private fun SourceErrorCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.errorContainer,
+        shape = RoundedCornerShape(4.dp),
+        color = MaterialTheme.colorScheme.background,
     ) {
         Column(modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
             Text(
                 "${style.label} 这次没有搜成",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onErrorContainer,
+                color = MaterialTheme.colorScheme.error,
             )
             Spacer(Modifier.height(3.dp))
             Text(
                 message,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onRetry) { Text("重试") }
@@ -601,83 +612,61 @@ private fun SourceErrorCard(
 @Composable
 private fun UnifiedResultCard(item: UnifiedSearchItem, onClick: () -> Unit) {
     val style = styleOf(item.source)
-    Surface(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 1.dp,
     ) {
-        Column(modifier = Modifier.padding(6.dp)) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(0.70f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(style.accent.copy(alpha = 0.15f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    painter = painterResource(style.iconRes),
-                    contentDescription = null,
-                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)),
-                )
-                if (!item.coverUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = item.coverUrl,
-                        contentDescription = item.title,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                    )
-                }
-                Surface(
-                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    color = ComposeColor(0xCC0E0E10),
-                    contentColor = ComposeColor.White,
-                ) {
-                    Text(
-                        style.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.heightIn(min = 38.dp),
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.70f)
+                .clip(RoundedCornerShape(4.dp))
+                .background(style.accent.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(style.iconRes),
+                contentDescription = null,
+                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(4.dp)),
             )
-            Spacer(Modifier.height(3.dp))
+            if (!item.coverUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = item.coverUrl,
+                    contentDescription = item.title,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = item.title,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.heightIn(min = 38.dp),
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            item.author,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val secondary = item.category ?: item.mediaKind
+        if (!secondary.isNullOrBlank()) {
+            Spacer(Modifier.height(2.dp))
             Text(
-                item.author,
+                secondary,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = style.accent,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            val secondary = item.category ?: item.mediaKind
-            if (!secondary.isNullOrBlank()) {
-                Spacer(Modifier.height(4.dp))
-                Surface(shape = RoundedCornerShape(8.dp), color = style.accent.copy(alpha = 0.12f)) {
-                    Text(
-                        secondary,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = style.accent,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
         }
     }
 }

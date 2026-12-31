@@ -36,6 +36,8 @@ sealed interface NativeReaderState {
         val pages: List<MangaPage>,
         /** Stable key for saved reading progress, e.g. jm:123456 or pixiv:987654. */
         val progressKey: String,
+        /** Non-null only for JM; lets reader reload the chapter via another API host. */
+        val jmAlbumId: String? = null,
     ) : NativeReaderState
     /** Pixiv single illustrations / multi-page illustrations keep the gallery-style viewer. */
     data class Illustration(val title: String, val urls: List<String>) : NativeReaderState
@@ -157,6 +159,7 @@ class NativeDetailViewModel @Inject constructor(
                                 )
                             },
                             progressKey = "jm:${item.id}",
+                            jmAlbumId = item.id,
                         )
                     } catch (e: CancellationException) {
                         throw e
@@ -183,6 +186,40 @@ class NativeDetailViewModel @Inject constructor(
                 }
             }
             else -> Unit
+        }
+    }
+
+    /**
+     * Refetches the current JM chapter from a different API host while the
+     * reader keeps its current page. Image CDN URLs can differ per host, so
+     * this is the native equivalent of the user manually switching routes.
+     */
+    suspend fun reloadJmPages(albumId: String): Boolean {
+        val current = reader as? NativeReaderState.Manga ?: return false
+        if (current.jmAlbumId != albumId) return false
+        return try {
+            val data = jmClient.pages(albumId, avoidHost = jmClient.lastPageHost(albumId))
+            val refreshed = data.pages.map { page ->
+                MangaPage(
+                    page = page.page,
+                    url = page.url,
+                    jmAlbumId = data.id,
+                    jmScrambleId = data.scrambleId,
+                )
+            }
+            if (refreshed.isEmpty()) return false
+            val latest = reader as? NativeReaderState.Manga
+            if (latest != null && latest.jmAlbumId == albumId) {
+                reader = latest.copy(
+                    title = data.title.ifBlank { latest.title },
+                    pages = refreshed,
+                )
+            }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
         }
     }
 

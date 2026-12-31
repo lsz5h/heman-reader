@@ -202,6 +202,9 @@ fun NativeDetailScreen(
             pages = reader.pages,
             progressKey = reader.progressKey,
             onBack = viewModel::closeReader,
+            onReloadPages = reader.jmAlbumId?.let { albumId ->
+                { viewModel.reloadJmPages(albumId) }
+            },
         )
         is NativeReaderState.Illustration -> PixivNativeReader(
             title = reader.title,
@@ -289,7 +292,7 @@ private fun DetailContent(
                         onClick = onAction,
                         enabled = actionEnabled,
                         modifier = Modifier.fillMaxWidth().height(52.dp),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(6.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
                     ) {
                         Text(actionLabel, fontWeight = FontWeight.Bold)
@@ -310,14 +313,14 @@ private fun DetailContent(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
                     .height(270.dp)
-                    .clip(RoundedCornerShape(28.dp))
+                    .clip(RoundedCornerShape(6.dp))
                     .background(accent.copy(alpha = 0.15f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Image(
                     painter = painterResource(iconRes),
                     contentDescription = null,
-                    modifier = Modifier.size(92.dp).clip(RoundedCornerShape(24.dp)).background(accent.copy(alpha = 0.01f)),
+                    modifier = Modifier.size(92.dp).clip(RoundedCornerShape(6.dp)).background(accent.copy(alpha = 0.01f)),
                 )
                 if (!coverUrl.isNullOrBlank()) {
                     AsyncImage(
@@ -411,9 +414,9 @@ private fun DetailContent(
                                 Surface(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .clip(RoundedCornerShape(6.dp))
                                         .clickable { onSelectChapter(chapter) },
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(6.dp),
                                     color = if (isSelected) accent.copy(alpha = 0.16f)
                                     else MaterialTheme.colorScheme.surfaceContainerLow,
                                     border = if (isSelected) BorderStroke(1.5.dp, accent) else null,

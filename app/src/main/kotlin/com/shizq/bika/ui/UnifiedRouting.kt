@@ -2,6 +2,9 @@ package com.shizq.bika.ui
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 
 /**
  * Small app-local preference store for the unified shell.
@@ -23,6 +26,8 @@ object UnifiedRouting {
     private const val KEY_PIXIV_BLOCK_TAGS = "pixiv_block_tags"
     private const val KEY_PIXIV_BLOCK_UIDS = "pixiv_block_uids"
     private const val KEY_WATCH_HISTORY = "unified_watch_history"
+    private const val KEY_THEME_ACCENT = "theme_accent"
+    private val DefaultAccentArgb = 0xFF356DFF.toInt()
 
     @Volatile
     var selectedJmHost: String? = null
@@ -53,6 +58,9 @@ object UnifiedRouting {
         private set
     @Volatile var pixivBlockedUids: Set<String> = emptySet()
         private set
+    /** App-level accent color; read by MainActivity's theme and updated in settings. */
+    var accentArgb by mutableIntStateOf(DefaultAccentArgb)
+        private set
 
     private var prefs: SharedPreferences? = null
 
@@ -72,7 +80,13 @@ object UnifiedRouting {
             pixivShowAi = p.getBoolean(KEY_PIXIV_SHOW_AI, true)
             pixivBlockedTags = parsePrefSet(p.getString(KEY_PIXIV_BLOCK_TAGS, "").orEmpty())
             pixivBlockedUids = parsePrefSet(p.getString(KEY_PIXIV_BLOCK_UIDS, "").orEmpty())
+            accentArgb = p.getInt(KEY_THEME_ACCENT, DefaultAccentArgb)
         }
+    }
+
+    fun setThemeAccent(argb: Int) {
+        accentArgb = argb
+        prefs?.edit()?.putInt(KEY_THEME_ACCENT, argb)?.apply()
     }
 
     fun setSelectedJmHost(host: String?) {

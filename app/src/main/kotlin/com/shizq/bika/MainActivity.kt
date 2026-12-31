@@ -26,9 +26,10 @@ import androidx.metrics.performance.JankStats
 import com.shizq.bika.MainActivityUiState.Loading
 import com.shizq.bika.MainActivityUiState.Success
 import com.shizq.bika.core.datastore.UserPreferencesDataSource
-import com.shizq.bika.core.designsystem.theme.BikaTheme
 import com.shizq.bika.core.message.MessageSource
 import com.shizq.bika.core.ui.composition.LocalWindow
+import com.shizq.bika.ui.SanyuanseTheme
+import com.shizq.bika.ui.UnifiedRouting
 import com.shizq.bika.ui.UnifiedRoot
 import com.shizq.bika.ui.rememberAppState
 import com.shizq.bika.util.isSystemInDarkTheme
@@ -144,7 +145,10 @@ class MainActivity : ComponentActivity() {
                 LocalWindow provides window,
                 LocalDensity provides Density(density.density, fontScale = fontScale)
             ) {
-                BikaTheme(darkTheme = themeSettings.darkTheme) {
+                SanyuanseTheme(
+                    darkTheme = themeSettings.darkTheme,
+                    accentArgb = UnifiedRouting.accentArgb,
+                ) {
                     when (val state = uiState) {
                         is Loading -> {
                             Box(modifier = Modifier.fillMaxSize())

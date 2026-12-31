@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -122,9 +126,9 @@ private fun SettingsActionCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(6.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(6.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 1.dp,
     ) {
@@ -151,6 +155,48 @@ private fun SettingsActionCard(
             Spacer(Modifier.width(8.dp))
             Text("进入 →", style = MaterialTheme.typography.labelMedium, color = badgeColor, fontWeight = FontWeight.SemiBold)
         }
+    }
+}
+
+@Composable
+private fun AccentColorPicker() {
+    val selected = UnifiedRouting.accentArgb
+    val current = ThemeAccentPresets.firstOrNull { it.argb == selected }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ThemeAccentPresets.forEach { preset ->
+                val color = Color(preset.argb)
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(color)
+                        .clickable { UnifiedRouting.setThemeAccent(preset.argb) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (selected == preset.argb) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = preset.name,
+                            tint = if (color.luminance() > 0.55f) Color.Black else Color.White,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "主色：${current?.name ?: "自定义"}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -184,14 +230,17 @@ fun NativeSettingsCenter(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
         ) {
+            SettingsSection("外观", "应用主色")
+            AccentColorPicker()
+
             SettingsSection("线路与分流")
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
+                    .clip(RoundedCornerShape(6.dp))
                     .clickable(onClick = onOpenRouting),
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = RoundedCornerShape(6.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
@@ -203,15 +252,15 @@ fun NativeSettingsCenter(
                             "线路与分流中心",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
-                        Text("进入 →", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text("进入 →", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "哔咔：DNS 直连与分流\nJM：${jmHost ?: "自动选择节点"}\nPixiv：${pixivHost}\n",
+                        "哔咔：DNS 直连与分流\nJM：${jmHost ?: "自动（健康选线）"}\nPixiv：${pixivHost}\n",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -236,7 +285,7 @@ fun NativeSettingsCenter(
             SettingsSection("关于", "$SANYUANSE_VERSION 公开版")
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(6.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
@@ -295,7 +344,7 @@ private fun NativeContentPreferences(
     SettingsSection("作品偏好 · 哔咔", "屏蔽标签 · 与 BIKA 共用")
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(6.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -315,9 +364,9 @@ private fun NativeContentPreferences(
                             Surface(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(11.dp))
+                                    .clip(RoundedCornerShape(6.dp))
                                     .clickable { prefsViewModel.removeBikaBlockedTag(tag) },
-                                shape = RoundedCornerShape(11.dp),
+                                shape = RoundedCornerShape(6.dp),
                                 color = Color(0x22E9548A),
                             ) {
                                 Text(
@@ -367,7 +416,7 @@ private fun NativeContentPreferences(
     SettingsSection("作品偏好 · Pixiv", "原生搜索与内嵌网页共用")
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(6.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -514,9 +563,9 @@ private fun RouteChoice(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(6.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(6.dp),
         color = if (selected) accent.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
@@ -634,7 +683,7 @@ fun NativeRoutingCenter(
                 .padding(horizontal = 16.dp),
         ) {
             SettingsSection("哔咔 BIKA", "DNS 直连与分流")
-            Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text("原生 DNS 分流优化", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(3.dp))
@@ -681,7 +730,7 @@ fun NativeRoutingCenter(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     RouteChoice(
                         title = "自动选择",
-                        subtitle = "按主机列表顺序尝试，直到成功",
+                        subtitle = "按健康度和最近延迟自动选线，坏线短暂跳过",
                         selected = selectedJm == null,
                         accent = jmAccent,
                         onClick = {
@@ -793,7 +842,7 @@ fun AboutLegalScreen(onBack: () -> Unit) {
         ) {
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(6.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
@@ -822,7 +871,7 @@ fun AboutLegalScreen(onBack: () -> Unit) {
             SettingsSection("基于什么制作", "站在开源项目的肩膀上")
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(6.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
                 Column(modifier = Modifier.padding(15.dp)) {
@@ -861,7 +910,7 @@ fun AboutLegalScreen(onBack: () -> Unit) {
             SettingsSection("DeepSeek 人机协作", "AI 是工具，作者负责取舍与结果")
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(6.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
                 Column(modifier = Modifier.padding(15.dp)) {
@@ -883,7 +932,7 @@ fun AboutLegalScreen(onBack: () -> Unit) {
             SettingsSection("内容、商标与适龄提示", "本应用不托管任何内容")
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(6.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
                 Column(modifier = Modifier.padding(15.dp)) {
@@ -945,7 +994,7 @@ fun AboutLegalScreen(onBack: () -> Unit) {
             SettingsSection("版本与许可", "Sanyuanse $SANYUANSE_VERSION")
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(6.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
                 Column(modifier = Modifier.padding(15.dp)) {

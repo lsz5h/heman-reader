@@ -123,7 +123,7 @@ fun UnifiedHistoryScreen(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Box(
-                        modifier = Modifier.size(92.dp).clip(RoundedCornerShape(30.dp))
+                        modifier = Modifier.size(92.dp).clip(RoundedCornerShape(6.dp))
                             .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -192,8 +192,8 @@ private fun HistoryRow(
     val look = historySourceLook(entry.source)
     val progressText = entry.progressText()
     Surface(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).clickable(onClick = onOpen),
-        shape = RoundedCornerShape(22.dp),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable(onClick = onOpen),
+        shape = RoundedCornerShape(6.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
@@ -202,7 +202,7 @@ private fun HistoryRow(
         ) {
             Box(
                 modifier = Modifier.size(width = 76.dp, height = 104.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(6.dp))
                     .background(look.accent.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center,
             ) {

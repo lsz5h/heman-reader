@@ -2,6 +2,9 @@
 
 package com.shizq.bika.ui
 
+import android.content.Context
+import android.os.BatteryManager
+import android.text.format.DateFormat
 import android.util.LruCache
 import android.view.WindowManager
 import android.widget.Toast
@@ -69,7 +72,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -197,6 +202,7 @@ internal fun UnifiedMangaReader(
     pages: List<MangaPage>,
     progressKey: String,
     onBack: () -> Unit,
+    onReloadPages: (suspend () -> Boolean)? = null,
 ) {
     val total = pages.size
     val context = LocalContext.current
@@ -217,6 +223,8 @@ internal fun UnifiedMangaReader(
     var autoScroll by rememberSaveable { mutableStateOf(false) }
     var autoSpeed by rememberSaveable { mutableIntStateOf(UnifiedRouting.readerAutoSpeed) }
     var eyeDim by rememberSaveable { mutableFloatStateOf(UnifiedRouting.readerDim) }
+    var reloadingPages by remember(progressKey) { mutableStateOf(false) }
+    var lastPageReloadAt by remember(progressKey) { mutableLongStateOf(0L) }
 
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = startIndex)
     val pagerState = rememberPagerState(initialPage = startIndex) { total }
@@ -265,6 +273,17 @@ internal fun UnifiedMangaReader(
                 if (page != currentPage) currentPage = page
             }
         }
+    }
+
+    // Immersive reading: any real drag hides the chrome, leaving only the
+    // small clock/battery capsule until the user taps to bring controls back.
+    val readerIsScrolling = if (mode.isWebtoon) {
+        listState.isScrollInProgress
+    } else {
+        pagerState.isScrollInProgress
+    }
+    LaunchedEffect(modeKey, readerIsScrolling) {
+        if (readerIsScrolling) showControls = false
     }
 
     // Warm the current neighbourhood like Bika's native reader (prev/current/next).
@@ -328,6 +347,23 @@ internal fun UnifiedMangaReader(
         seekToPage(target)
     }
 
+    fun triggerPageReload() {
+        val reload = onReloadPages ?: return
+        if (reloadingPages) return
+        val now = System.currentTimeMillis()
+        if (now - lastPageReloadAt < 15_000L) return
+        lastPageReloadAt = now
+        reloadingPages = true
+        Toast.makeText(context, "图片加载失败，正在换线重取本章…", Toast.LENGTH_SHORT).show()
+        scope.launch {
+            try {
+                reload()
+            } finally {
+                reloadingPages = false
+            }
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -368,7 +404,11 @@ internal fun UnifiedMangaReader(
                             verticalArrangement = Arrangement.Top,
                         ) {
                             items(pages, key = { "${it.page}-${it.url}" }) { page ->
-                                MangaPageContent(page = page, webtoon = true)
+                                MangaPageContent(
+                                    page = page,
+                                    webtoon = true,
+                                    onFailedAfterRetry = { triggerPageReload() },
+                                )
                             }
                         }
                     }
@@ -379,7 +419,11 @@ internal fun UnifiedMangaReader(
                             modifier = Modifier.fillMaxSize(),
                             key = { pages[it].page },
                         ) { index ->
-                            MangaPageContent(page = pages[index], webtoon = false)
+                            MangaPageContent(
+                                page = pages[index],
+                                webtoon = false,
+                                onFailedAfterRetry = { triggerPageReload() },
+                            )
                         }
                     }
 
@@ -390,7 +434,11 @@ internal fun UnifiedMangaReader(
                             reverseLayout = mode == MangaReaderMode.RTL,
                             key = { pages[it].page },
                         ) { index ->
-                            MangaPageContent(page = pages[index], webtoon = false)
+                            MangaPageContent(
+                                page = pages[index],
+                                webtoon = false,
+                                onFailedAfterRetry = { triggerPageReload() },
+                            )
                         }
                     }
                 }
@@ -407,24 +455,12 @@ internal fun UnifiedMangaReader(
         }
 
         if (total > 0 && !showControls) {
-            Surface(
+            UnifiedReaderStatusCapsule(
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .clip(CircleShape)
-                    .clickable { showControls = true }
-                    .navigationBarsPadding()
-                    .padding(end = 14.dp, bottom = 14.dp),
-                shape = CircleShape,
-                color = Color(0xB3000000),
-                contentColor = Color.White,
-            ) {
-                Text(
-                    "$currentPage / $total",
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(top = 6.dp, end = 8.dp),
+            )
         }
 
         if (autoScroll && mode.isWebtoon) {
@@ -527,6 +563,53 @@ internal fun UnifiedMangaReader(
             )
         }
     }
+}
+
+@Composable
+private fun UnifiedReaderStatusCapsule(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val info by produceState(initialValue = readReaderStatusInfo(context), context) {
+        while (true) {
+            value = readReaderStatusInfo(context)
+            delay(15_000)
+        }
+    }
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        color = Color(0x8C000000),
+        contentColor = Color.White,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                info.time,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.92f),
+                fontWeight = FontWeight.Medium,
+            )
+            if (info.batteryPct in 0..100) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "${info.batteryPct}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.86f),
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
+private data class ReaderStatusInfo(val time: String, val batteryPct: Int)
+
+private fun readReaderStatusInfo(context: Context): ReaderStatusInfo {
+    val time = DateFormat.format("HH:mm", System.currentTimeMillis()).toString()
+    val battery = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+    val pct = battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+    return ReaderStatusInfo(time = time, batteryPct = pct)
 }
 
 @Composable
@@ -697,7 +780,7 @@ private fun AutoScrollControl(
 ) {
     Surface(
         modifier = modifier.pointerInput(Unit) { detectTapGestures(onTap = {}) },
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(10.dp),
         color = Color(0xC70A0C10),
         contentColor = Color.White,
     ) {
@@ -739,10 +822,23 @@ private fun AutoScrollControl(
 private fun MangaPageContent(
     page: MangaPage,
     webtoon: Boolean,
+    onFailedAfterRetry: () -> Unit,
 ) {
     var bitmap by remember(page.url) { mutableStateOf<ImageBitmap?>(null) }
     var error by remember(page.url) { mutableStateOf<String?>(null) }
     var attempt by remember(page.url) { mutableIntStateOf(0) }
+    var autoRetried by remember(page.url) { mutableStateOf(false) }
+    LaunchedEffect(error) {
+        if (error != null) {
+            if (!autoRetried) {
+                autoRetried = true
+                delay(600)
+                attempt += 1
+            } else {
+                onFailedAfterRetry()
+            }
+        }
+    }
     LaunchedEffect(page.url, attempt) {
         bitmap = null
         error = null
@@ -774,7 +870,7 @@ private fun MangaPageContent(
                 Image(
                     bitmap = image,
                     contentDescription = "第 ${page.page} 页",
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 2.dp),
+                    modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Fit,
                 )
             }
@@ -908,9 +1004,9 @@ private fun ReaderSettingsSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(6.dp))
                     .clickable { onModeChange(option) },
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(6.dp),
                 color = if (selected) MaterialTheme.colorScheme.primaryContainer
                 else MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
