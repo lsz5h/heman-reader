@@ -74,7 +74,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.shizq.bika.R
+import com.shizq.bika.feature.settings.impl.BlockedTagsScreen
+import com.shizq.bika.feature.settings.impl.DnsSettingsScreen
+import com.shizq.bika.feature.settings.impl.SettingsScreen
 import com.shizq.bika.feature.settings.impl.StorageManagerScreen
 import com.shizq.bika.navigation.ConnectedRoute
 import java.io.FileNotFoundException
@@ -117,6 +121,7 @@ fun UnifiedRoot(
     var nativeDetail by remember { mutableStateOf<UnifiedSearchItem?>(null) }
     // "settings" | "routing" | "storage" | "about" | "history" | null — a native overlay above the current tab.
     var nativeOverlay by remember { mutableStateOf<String?>(null) }
+    var bikaDnsReturn by remember { mutableStateOf("routing") }
     var aboutFromSettings by remember { mutableStateOf(false) }
     // Bika's detail/reader is already a full native graph. When opened from
     // unified search, a host back handler returns to the search page instead
@@ -230,6 +235,9 @@ fun UnifiedRoot(
             BackHandler(enabled = detailItem == null && overlay != null) {
                 nativeOverlay = when (overlay) {
                     "routing" -> "settings"
+                    "bika_dns" -> bikaDnsReturn
+                    "bika_settings" -> "settings"
+                    "bika_blocked_tags" -> "bika_settings"
                     "storage" -> "settings"
                     "about" -> if (aboutFromSettings) "settings" else null
                     else -> null
@@ -264,11 +272,30 @@ fun UnifiedRoot(
                         applyPixivBaseToOpenWebView(base)
                     },
                     onOpenBikaDns = {
-                        nativeOverlay = null
-                        selectedTab = BIKA_SOURCE_TAB
-                        if (isLoggedIn) appState.navigator.navigate(ConnectedRoute.DnsSettingsRoute)
+                        bikaDnsReturn = "routing"
+                        nativeOverlay = "bika_dns"
                     },
                 )
+            } else if (overlay == "bika_dns") {
+                DnsSettingsScreen(onBackClick = { nativeOverlay = bikaDnsReturn })
+            } else if (overlay == "bika_settings") {
+                SettingsScreen(
+                    navigationToLogin = {
+                        // SettingsScreen calls this after an explicit logout.
+                        UnifiedRouting.setBikaAutoLoginAllowed(false)
+                        nativeOverlay = null
+                        selectedTab = BIKA_SOURCE_TAB
+                    },
+                    navigationToStorageManager = { nativeOverlay = "storage" },
+                    navigationToDnsSettings = {
+                        bikaDnsReturn = "bika_settings"
+                        nativeOverlay = "bika_dns"
+                    },
+                    navigationToBlockedTags = { nativeOverlay = "bika_blocked_tags" },
+                    onBackClick = { nativeOverlay = "settings" },
+                )
+            } else if (overlay == "bika_blocked_tags") {
+                BlockedTagsScreen(onBackClick = { nativeOverlay = "bika_settings" })
             } else if (overlay == "settings") {
                 NativeSettingsCenter(
                     onBack = { nativeOverlay = null },
@@ -284,13 +311,19 @@ fun UnifiedRoot(
                         aboutFromSettings = true
                         nativeOverlay = "about"
                     },
+                    onOpenBikaSettings = { nativeOverlay = "bika_settings" },
                 )
             } else when (selectedTab) {
-                TAB_HOME -> SourcesHubScreen(
-                    isBikaLoggedIn = isLoggedIn,
-                    onOpenSource = { selectedTab = it },
-                    onOpenSearch = { selectedTab = TAB_SEARCH },
-                )
+                TAB_HOME -> {
+                    val homeViewModel: UnifiedHomeViewModel = hiltViewModel()
+                    UnifiedHomeScreen(
+                        isBikaLoggedIn = isLoggedIn,
+                        onOpenSource = { selectedTab = it },
+                        onOpenSearch = { selectedTab = TAB_SEARCH },
+                        onOpenResult = { item -> nativeDetail = item },
+                        viewModel = homeViewModel,
+                    )
+                }
                 TAB_SEARCH -> UnifiedSearchScreen(
                     isBikaLoggedIn = isLoggedIn,
                     onOpenResult = { item ->

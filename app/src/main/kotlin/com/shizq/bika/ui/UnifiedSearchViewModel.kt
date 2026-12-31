@@ -26,6 +26,8 @@ data class UnifiedSearchItem(
     val title: String,
     val author: String,
     val coverUrl: String? = null,
+    /** JM search has no image field; its cover is built from id + update_at. */
+    val coverVersion: String? = null,
     val category: String? = null,
     val mediaKind: String? = null,
     /** Pixiv content-preference metadata used by the native source filter. */

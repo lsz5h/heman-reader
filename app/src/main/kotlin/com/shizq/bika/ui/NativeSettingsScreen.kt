@@ -212,6 +212,7 @@ fun NativeSettingsCenter(
     onOpenRouting: () -> Unit,
     onOpenStorage: () -> Unit,
     onOpenAbout: () -> Unit,
+    onOpenBikaSettings: () -> Unit = {},
     onPixivPrefsChanged: () -> Unit = {},
     prefsViewModel: UnifiedPreferencesViewModel = hiltViewModel(),
 ) {
@@ -264,6 +265,15 @@ fun NativeSettingsCenter(
                     )
                 }
             }
+
+            SettingsSection("哔咔本地设置")
+            SettingsActionCard(
+                title = "更多哔咔本地设置",
+                subtitle = "夜间模式 · 字号 · 防截屏 · 下载限制 · 日志",
+                badge = "BIKA",
+                badgeColor = Color(0xFFE9548A),
+                onClick = onOpenBikaSettings,
+            )
 
             SettingsSection("存储与缓存")
             SettingsActionCard(

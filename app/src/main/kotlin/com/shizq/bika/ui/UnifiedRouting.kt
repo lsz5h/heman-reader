@@ -27,6 +27,7 @@ object UnifiedRouting {
     private const val KEY_PIXIV_BLOCK_UIDS = "pixiv_block_uids"
     private const val KEY_WATCH_HISTORY = "unified_watch_history"
     private const val KEY_THEME_ACCENT = "theme_accent"
+    private const val KEY_BIKA_AUTO_LOGIN = "bika_auto_login_allowed"
     private val DefaultAccentArgb = 0xFF356DFF.toInt()
 
     @Volatile
@@ -61,6 +62,10 @@ object UnifiedRouting {
     /** App-level accent color; read by MainActivity's theme and updated in settings. */
     var accentArgb by mutableIntStateOf(DefaultAccentArgb)
         private set
+    /** True only after a successful manual/current Bika session, not after explicit logout. */
+    @Volatile
+    var bikaAutoLoginAllowed: Boolean = false
+        private set
 
     private var prefs: SharedPreferences? = null
 
@@ -81,12 +86,18 @@ object UnifiedRouting {
             pixivBlockedTags = parsePrefSet(p.getString(KEY_PIXIV_BLOCK_TAGS, "").orEmpty())
             pixivBlockedUids = parsePrefSet(p.getString(KEY_PIXIV_BLOCK_UIDS, "").orEmpty())
             accentArgb = p.getInt(KEY_THEME_ACCENT, DefaultAccentArgb)
+            bikaAutoLoginAllowed = p.getBoolean(KEY_BIKA_AUTO_LOGIN, false)
         }
     }
 
     fun setThemeAccent(argb: Int) {
         accentArgb = argb
         prefs?.edit()?.putInt(KEY_THEME_ACCENT, argb)?.apply()
+    }
+
+    fun setBikaAutoLoginAllowed(enabled: Boolean) {
+        bikaAutoLoginAllowed = enabled
+        prefs?.edit()?.putBoolean(KEY_BIKA_AUTO_LOGIN, enabled)?.apply()
     }
 
     fun setSelectedJmHost(host: String?) {

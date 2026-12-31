@@ -10,6 +10,7 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -59,6 +60,16 @@ class SessionManager @Inject constructor(
     suspend fun terminateSession(reason: SessionExpiryReason) {
         if (!terminated.compareAndSet(false, true)) {
             logger.debug { "会话已在终止流程中，忽略重复的 401（reason=$reason）" }
+            return
+        }
+        val hadToken = runCatching {
+            userCredentialsDataSource.userData.first().token
+        }.getOrNull() != null
+        if (!hadToken) {
+            // Anonymous endpoints (or a logout in progress) can also return 401.
+            // That must not look like an expired logged-in session.
+            terminated.set(false)
+            logger.debug { "未登录请求收到 401，忽略（reason=$reason）" }
             return
         }
         logger.info { "会话终止：$reason，清除本地 token" }
