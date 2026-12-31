@@ -243,6 +243,15 @@ fun UnifiedRoot(
                     else -> null
                 }
             }
+            // App-level pages sit above Home. System back should return to Home
+            // instead of closing the Activity; overlays and detail screens have
+            // their own handlers and are not active here.
+            BackHandler(
+                enabled = detailItem == null && overlay == null &&
+                    (selectedTab == TAB_SEARCH || selectedTab == TAB_MINE),
+            ) {
+                selectedTab = TAB_HOME
+            }
             if (detailItem != null) {
                 NativeDetailScreen(
                     item = detailItem,
@@ -354,6 +363,25 @@ fun UnifiedRoot(
                     },
                 )
                 BIKA_SOURCE_TAB -> {
+                    // BikaApp's NavDisplay pops its own back stack. Only when Bika is
+                    // at its root (login or Dashboard) should back leave the source
+                    // and return to the unified screen, never to the system launcher.
+                    val bikaStackDepth = if (isLoggedIn) {
+                        appState.navigator.contentBackStack.size
+                    } else {
+                        appState.navigator.authenticationBackStack.size
+                    }
+                    val exitBika = {
+                        if (bikaLaunchedFromSearch) {
+                            bikaLaunchedFromSearch = false
+                            selectedTab = TAB_SEARCH
+                        } else {
+                            selectedTab = TAB_HOME
+                        }
+                    }
+                    BackHandler(enabled = bikaStackDepth <= 1) {
+                        exitBika()
+                    }
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -365,14 +393,7 @@ fun UnifiedRoot(
                             iconRes = R.drawable.ic_bika,
                             accent = BikaAccent,
                             badgeText = "原生",
-                            onBack = {
-                                if (bikaLaunchedFromSearch) {
-                                    bikaLaunchedFromSearch = false
-                                    selectedTab = TAB_SEARCH
-                                } else {
-                                    selectedTab = TAB_HOME
-                                }
-                            },
+                            onBack = exitBika,
                             onSwitchSource = { selectedTab = it },
                         )
                         BikaApp(
@@ -385,12 +406,6 @@ fun UnifiedRoot(
                                 .consumeWindowInsets(WindowInsets.statusBars),
                             usePredictiveBack = usePredictiveBack,
                         )
-                        if (bikaLaunchedFromSearch) {
-                            BackHandler {
-                                bikaLaunchedFromSearch = false
-                                selectedTab = TAB_SEARCH
-                            }
-                        }
                     }
                 }
                 JM_SOURCE_TAB -> {
