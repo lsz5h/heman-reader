@@ -1,11 +1,11 @@
 # Roadmap
 
-Status reflects the `v0.12.0-alpha` source snapshot. Items are ordered by user value and dependency, not by promised dates.
+Status reflects the `v0.13.0-beta.1` source snapshot. Items are ordered by user value and dependency, not by promised dates.
 
 ## P0 — finish the “one app” foundation
 
 - [x] **Unified Bika detail/reading entry from search (v0.8).** Bika search results open the shared `NativeDetailScreen` with a native chapter catalogue and reuse `UnifiedMangaReader`; likes, favourites, comments and downloads stay in Bika's full native source tab.
-- [ ] **Verify host back interception from Bika search results** on gesture/predictive back devices; replace with explicit per-tab back stacks if interception is unreliable.
+- [x] **Unified layered back handling (v0.13):** system back pops native detail/reader, overlays and each source's own inner stack first, then returns to unified Home from Search/Mine or Bika's root instead of closing the Activity. Bika's login overlay is hosted inside the unified shell, while the full Bika app remains an explicit entry.
 - [ ] **Native settings adapters for JM and Pixiv**: bridge source `localStorage`/settings through a typed JS bridge, categorise into Appearance, Reader, Account, Network, Downloads, Privacy, Advanced; source pages remain fallback for unsupported options.
 - [x] **One-shot route latency tests (v0.11):** concurrent real search probes for every JM host and Pixiv HibiAPI node, per-line ms / timeout display and a fastest-successful hint; Bika's native DNS page exposes its own IP latency test.
 - [ ] **Routing centre v2 (remaining)**: current-line status, automatic “pick fastest”, Pixiv image-proxy selection; validate switching sessions without accidental account logout. Latency results are currently only advice and never switch routes automatically.
@@ -14,6 +14,8 @@ Status reflects the `v0.12.0-alpha` source snapshot. Items are ordered by user v
 ## P1 — unified library and media
 
 - [x] **Unified local watch history (v0.10):** cross-source rows with source badge, cover, last-viewed time and saved reader progress; stored only on-device (max 100 works).
+- [x] **Native cross-source home feed (v0.13):** mixed hero carousel plus Pixiv daily, JM random and logged-in Bika weekly shelves; original full-app entries stay at the bottom.
+- [x] **Flat accent theme and immersive reader controls (v0.13):** neutral base with eight accent colours, flatter surfaces, controls/system bars hidden while reading.
 - [ ] Unified favourites (source-specific today).
 - [ ] Unified download queue and local library; blob/data download bridge for WebView sources.
 - [ ] Pixiv illustration viewer: pinch zoom, save/share, multi-page original viewer polish.
@@ -35,7 +37,7 @@ Status reflects the `v0.12.0-alpha` source snapshot. Items are ordered by user v
 ## P2 — release and community
 
 - [x] **Final name and brand identity:** 三原色 / Sanyuanse (v0.6), pure-tricolor launcher/splash icon, repository rename and metadata (v0.9–v0.10).
-- [x] **Release signing outside Git, R8 release build and clean public previews on GitHub Releases (v0.9–v0.10).**
+- [x] **Release signing outside Git, R8 release build and clean public previews on GitHub Releases (v0.9–v0.13 beta).**
 - [x] **README screenshots from the v0.10 clean-preview emulator run (2026-12-27).**
 - [ ] Short demo video/GIF for README.
 - [ ] Reproducible build notes; maybe an optional local-asset preparation helper for more users.

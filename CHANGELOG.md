@@ -4,6 +4,46 @@
 
 This is an early source repository. Versions before `v0.4.2-alpha` were developed locally and are recorded here for context; the public source snapshot starts at `v0.5.0-alpha`.
 
+## v0.13.0-beta.1 — 2026-12-31 (native home feed, flat theme, Bika inside the shell and navigation/session fixes)
+
+**Release status**
+
+- First `beta` tag and still a development build: `versionCode` 85 → **86**, `SANYUANSE_VERSION` `v0.12.0-alpha` → **`v0.13.0-beta.1`** (upstream `versionName` stays 1.11.28). The public download is still the **clean** release build without JMComic3/Pixiv Viewer web bundles; the full native Bika source remains available as the explicit full-app entry.
+- `UnifiedUpdate.kt` now parses pre-release ordering instead of ignoring suffixes: `alpha < beta < rc < stable`, with numeric pre-release identifiers (`beta.1 < beta.2 < beta.10 < final`). New `UnifiedUpdateVersionTest` covers parsing, stage order, numeric ordering and malformed tags. This lets a later beta or stable release supersede this build in the in-app update checker.
+- This beta is published as a normal Latest release (same convention as the previous alpha builds); the version string and release title still identify it as a development beta.
+
+**Home and visual language**
+
+- Added `UnifiedHomeViewModel` / `UnifiedHomeScreen`. Home is now a content page: brand + search at the top, a mixed-source 今日推荐 hero carousel, then one shelf per source — Pixiv daily ranking (20), JMComic3 `random_recommend` (20), and Bika weekly leaderboard when logged in. When logged out, Bika is not requested (its endpoints answer 401) and Home shows a login hint. The original full-app entries remain at the bottom under 来源与完整应用.
+- New neutral-base flat theme and eight accent colors (`SanyuanseTheme`), including flatter bottom bar, home, mine, search tabs and result cards. The manga reader hides controls and system bars while reading; only a small time/battery capsule stays at the top right.
+- Bika's local settings are reachable from the unified settings hub without logging in, including DNS/direct-routing, blocked tags, night mode, font size, screenshot protection, download limits and logs.
+
+**Bika inside the unified shell**
+
+- `BikaLoginOverlay` hosts Bika's existing login/registration navigation inside a unified overlay, using the same authentication state machine but without mounting the full `BikaApp` content graph. Home's “去登录” and unified search's “去哔咔登录” open it; a successful login closes the overlay and returns to the page that requested it. Search retries its Bika section once after login.
+- Full native Bika remains deliberately available from 来源与完整应用 and the source switcher. Opening it is an explicit choice; ordinary login/settings flows no longer redirect there. In Bika local settings, logging out stays in unified settings. Home's Bika shelf failure now says “重试” instead of opening the full app. Removed the old `bikaLaunchedFromSearch` interception.
+- Fixed session expiry: anonymous 401 responses no longer clear a token. Bika's 401 session termination is guarded, and when “记住密码” was used the saved encrypted credentials may restore the session once; explicit logout disables that recovery until the next manual login.
+
+**JM routes, covers and stability**
+
+- JM covers: search results have an empty `image` field. Covers are now built from JM `/setting` image hosts + `/media/albums/{id}_3x4.jpg?v={update_at}`, probed against a real cover, cached and reused by search and the home feed. Debug logs expose only host/count information, not works.
+- `JmRouteHealth` remembers the last successful JM host and measured latency, moves failed hosts behind healthy ones during a 60-second cooldown, refreshes the host list every 30 minutes and supports per-chapter retry with fallback hosts.
+- Back navigation: system back now returns to Home from unified Search/Mine and the root of the full Bika source instead of closing the Activity. Bika's own NavDisplay still consumes back while its inner stack or drawer is open. Overlays (settings → routing → Bika DNS), native detail/reader, and JM/Pixiv WebView history retain their own layered back behavior.
+
+**Verification**
+
+- JVM unit tests: `SearchKeywordPlannerTest` 10/10, `JmRouteHealthTest` 3/3, `UnifiedUpdateVersionTest` 4/4 — **17 passed, 0 failed** on the NAS JVM.
+- Clean release-signed `x86_64` fresh install on the Android 11 emulator: versionCode 86; Home loaded 今日推荐, Pixiv 日榜 (20) and JMComic3 随机推荐 (20); Bika showed “登录后加载周榜与随机推荐 / 去登录”; that action opened the unified Bika login overlay (BIKA / 请登录您的账号 / 立即注册 / 返回), and Back returned to Home. The full Bika entry still opened Bika's own auth screen; Back at its root returned to unified Home. The clean package contains only `assets/web/README.md` (no JM/Pixiv web bundles).
+- Login was not submitted with real Bika credentials in this clean run, so successful authenticated login/session recovery still requires a real-device pass. The internal full build was also tested separately with its private web bundles; it is not attached to the public release.
+
+**Clean release artifacts** (release-key signed; certificate `c579329e…b561c8`)
+
+| Asset | ABI | Size | SHA-256 |
+|---|---|---:|---|
+| `sanyuanse-v0.13.0-beta.1-clean-arm64-v8a.apk` | arm64-v8a | 6,493,551 bytes | `bc479754bd53b0092cd46d0c7a4c948f6af567ea9b67d32ccaf75c6511e30485` |
+| `sanyuanse-v0.13.0-beta.1-clean-armeabi-v7a.apk` | armeabi-v7a | 6,489,459 bytes | `ac865c3b2f713c15e26c6ec5f2c7f4110f3e3c01e16a0b517506af884ca48506` |
+| `sanyuanse-v0.13.0-beta.1-clean-x86_64.apk` | x86_64 | 6,489,449 bytes | `b635f0a33c580fd8e817e1bf3a468869cb0c342a051d59fa67539be365cd4b02` |
+
 ## v0.12.0-alpha — 2026-12-27 (multilingual IP alias dictionary + type-ahead candidate chooser)
 
 **Scalable dictionary instead of hardcoded aliases**

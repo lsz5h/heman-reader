@@ -14,7 +14,7 @@
 ![platform](https://img.shields.io/badge/platform-Android%208.0%2B-3DDC84?logo=android&logoColor=white)
 [![stars](https://img.shields.io/github/stars/lsz5h/sanyuanse?label=stars&color=blue)](https://github.com/lsz5h/sanyuanse/stargazers)
 
-非官方 · 非商业 · 个人爱好项目 · 当前版本 **v0.12.0-alpha**
+非官方 · 非商业 · 个人爱好项目 · 当前开发版 **v0.13.0-beta.1**
 
 [**⬇ 下载 APK**](#download) · [截图](#screenshots) · [常见问题](#faq) · [架构](docs/ARCHITECTURE.md) · [构建](docs/BUILDING.md) · [参与贡献](CONTRIBUTING.md) · [更新日志](CHANGELOG.md)
 
@@ -30,19 +30,19 @@
 
 ## 下载 · Download
 
-**当前开发者预览：v0.12.0-alpha**（2026-12-27） · [Release notes](https://github.com/lsz5h/sanyuanse/releases/tag/v0.12.0-alpha) · [全部版本](https://github.com/lsz5h/sanyuanse/releases) · [更新日志](CHANGELOG.md)
+**当前开发者预览：v0.13.0-beta.1**（2026-12-31） · [Release notes](https://github.com/lsz5h/sanyuanse/releases/tag/v0.13.0-beta.1) · [全部版本](https://github.com/lsz5h/sanyuanse/releases) · [更新日志](CHANGELOG.md)
 
 | 你的设备 | 推荐 APK | 大小 |
 | --- | --- | ---: |
-| 近几年大多数 Android 手机（64 位） | [⬇ sanyuanse-v0.12.0-alpha-clean-arm64-v8a.apk](https://github.com/lsz5h/sanyuanse/releases/download/v0.12.0-alpha/sanyuanse-v0.12.0-alpha-clean-arm64-v8a.apk) | 6.48 MB |
-| 老款 32 位 Android 手机 | [⬇ sanyuanse-v0.12.0-alpha-clean-armeabi-v7a.apk](https://github.com/lsz5h/sanyuanse/releases/download/v0.12.0-alpha/sanyuanse-v0.12.0-alpha-clean-armeabi-v7a.apk) | 6.48 MB |
-| x86_64 模拟器 / 开发测试 | [⬇ sanyuanse-v0.12.0-alpha-clean-x86_64.apk](https://github.com/lsz5h/sanyuanse/releases/download/v0.12.0-alpha/sanyuanse-v0.12.0-alpha-clean-x86_64.apk) | 6.48 MB |
+| 近几年大多数 Android 手机（64 位） | [⬇ sanyuanse-v0.13.0-beta.1-clean-arm64-v8a.apk](https://github.com/lsz5h/sanyuanse/releases/download/v0.13.0-beta.1/sanyuanse-v0.13.0-beta.1-clean-arm64-v8a.apk) | 6.49 MB |
+| 老款 32 位 Android 手机 | [⬇ sanyuanse-v0.13.0-beta.1-clean-armeabi-v7a.apk](https://github.com/lsz5h/sanyuanse/releases/download/v0.13.0-beta.1/sanyuanse-v0.13.0-beta.1-clean-armeabi-v7a.apk) | 6.49 MB |
+| x86_64 模拟器 / 开发测试 | [⬇ sanyuanse-v0.13.0-beta.1-clean-x86_64.apk](https://github.com/lsz5h/sanyuanse/releases/download/v0.13.0-beta.1/sanyuanse-v0.13.0-beta.1-clean-x86_64.apk) | 6.49 MB |
 
-- 需要 **Android 8.0+（API 26+）**；v0.12.0 与 v0.9–v0.11 使用同一把发布签名密钥，可直接覆盖升级。早期本地 debug 签名版本（v0.8 及以前）需先卸载旧版。
-- 校验文件：[SHA256SUMS.txt](https://github.com/lsz5h/sanyuanse/releases/download/v0.12.0-alpha/SHA256SUMS.txt) · 发布签名公钥：[sanyuanse-release-cert.pem](https://github.com/lsz5h/sanyuanse/releases/download/v0.12.0-alpha/sanyuanse-release-cert.pem)。各文件的 SHA-256 见下方[预览说明](#preview)。
+- 需要 **Android 8.0+（API 26+）**；v0.13.0-beta.1 与 v0.9–v0.12 使用同一把发布签名密钥，可直接从旧公开版覆盖升级。早期本地 debug 签名版本（v0.8 及以前）和测试签名的内部完整版不能直接覆盖，需先卸载对应版本。
+- 校验文件：[SHA256SUMS.txt](https://github.com/lsz5h/sanyuanse/releases/download/v0.13.0-beta.1/SHA256SUMS.txt) · 发布签名公钥：[sanyuanse-release-cert.pem](https://github.com/lsz5h/sanyuanse/releases/download/v0.13.0-beta.1/sanyuanse-release-cert.pem)。各文件的 SHA-256 见下方[预览说明](#preview)。
 
 > [!WARNING]
-> **这是 alpha 阶段的开发者预览，不是功能完整的消费级发行版。** 公开 APK 是仅由本仓库源码构建的 **clean** 版，**不包含** JMComic3 与 Pixiv Viewer 的第三方网页 bundle：这两个来源的 WebView 登录/网页页面在此预览中不可用，原生搜索、详情与阅读器只在公共接口可用时工作。Bika 的已登录章节续读与真机触控/性能也尚未完成真机验证。详见 [Known gaps](#known-gaps) 和 [FAQ](#faq)。
+> **这是 beta 阶段的开发版，不是功能完整的消费级发行版；三端搜索词统一、统一收藏与统一下载仍在后续计划中。** 公开 APK 是仅由本仓库源码构建的 **clean** 版，**不包含** JMComic3 与 Pixiv Viewer 的第三方网页 bundle：这两个来源的 WebView 登录/网页页面在此预览中不可用，原生搜索、详情与阅读器只在公共接口可用时工作。Bika 的已登录章节续读与真机触控/性能也尚未完成真机验证。详见 [Known gaps](#known-gaps) 和 [FAQ](#faq)。
 
 <a id="screenshots"></a>
 
@@ -54,14 +54,18 @@
   <img src="docs/assets/screenshots/mine.png" width="240" alt="Compact Mine screen with history, settings and about entries">
 </p>
 
-<sub>三张均为 v0.12.0 界面在 Android 11 x86_64 模拟器上的真实截图（720×1600；搜索页为 clean 构建，首页/我的为同一 UI 的 full 构建）。应用内展示的来源名称与图标归各自权利人所有，仅用于识别。</sub>
+<sub>这三张截图拍摄自 v0.12.0 的界面，v0.13 已改为扁平主题和新版原生首页，以实际 APK 为准。应用内展示的来源名称与图标归各自权利人所有，仅用于识别。</sub>
 
 ---
 
 <a id="what-is-this"></a>
 
-## v0.11 / v0.11.1 / v0.11.2 / v0.12 新功能 · What's new
+## v0.11 / v0.11.1 / v0.11.2 / v0.12 / v0.13 新功能 · What's new
 
+- **原生内容首页（v0.13.0-beta.1）**：首页顶部是品牌和搜索，下面是三来源混合的“今日推荐”大图轮播，再往下是各来源栏目——Pixiv 日榜、JMComic3 随机推荐、Bika 周榜（仅登录后加载）。未登录时不请求 Bika 的登录接口，而是显示“登录后加载周榜与随机推荐”；原版完整应用入口仍在首页最下方。新的扁平主题、8 个主题色和阅读时自动隐藏控件/系统栏也已加入。
+- **Bika 不再从日常流程跳进原生应用（v0.13.0-beta.1）**：首页“去登录”和搜索“去哔咔登录”现在打开三原色内的 Bika 登录叠层（复用 Bika 登录/注册状态机），登录成功或取消都回到原页面；设置里退出登录也留在统一设置。完整原生 Bika 仍保留为明确入口（首页底部“来源与完整应用 → 哔咔 BIKA”和来源切换菜单）。
+- **JM 封面与线路健康（v0.13.0-beta.1）**：封面按 JM `/setting` 返回的图片主机和 `/media/albums/{id}_3x4.jpg?v=…` 动态拼出并真实探测可用主机；记住上次成功线路和延迟，失败主机冷却后跳过，图片失败会重试并换线。
+- **会话与返回修复（v0.13.0-beta.1）**：匿名 401 不再清除登录态；Bika 本地记住密码时可在会话失效后自动恢复一次，主动退出后不循环。Bika 根页、统一搜索、我的、设置叠层、详情/阅读器的系统返回都按层级回退，不再从 Bika 根页直接退出应用。
 - **多语言 IP 词库 + 输入联想（v0.12.0）**：别名表从代码迁到 `assets/search_aliases.json`（约 645 KB，802 个热门作品/IP 条目，覆盖中/日/英标题与常用别名）。搜索框输入时会即时给出候选；重名或短词不自动猜，点候选后按 id 生成三源查询计划。数据由 `scripts/build_search_aliases.py` 用公开 AniList 标题/别名与 bangumi-data（CC-BY-4.0）中文译名生成，再加少量人工游戏/角色种子。
 - **统一搜索词与语言映射（v0.11.2）**：提示词统一成规范中文标签（原神、初音未来、蔚蓝档案、Fate/stay night、葬送的芙莉莲、同人），去掉没有可靠对应的词。点同一个词时，Bika/JMComic3 用中文译名查询，Pixiv 用日文标签查询（例如 `初音未来 → 初音ミク`、`蔚蓝档案 → ブルーアーカイブ`、`葬送的芙莉莲 → 葬送のフリーレン`）。旧搜索历史里的别名自动归一到同一标签；未知的手输词原样发给三个来源，不猜测翻译。
 - **界面精简（v0.11.1）**：搜索页顶部只留搜索框，去掉大标题、副标题和说明卡片；结果页去掉重复的查询标题/统计行，直接显示紧凑来源标签和更大的封面网格。待搜索时只保留最近搜索与关键词快捷标签；底栏更矮，首页/我的/历史/详情移除无意义的长说明，保留必要的步骤提示与陌生功能说明（内容偏好、更新、线路测速等）。
@@ -103,12 +107,16 @@ Sanyuanse 是在 **DeepSeek Harness** 中借助 DeepSeek 驱动的编码智能�
 
 > **Adult-content notice / 适龄提示：** Some upstream sources (BIKA and JMComic3) are services intended for adults. Sanyuanse does not produce, host or sell content. Links in the source docs are for attribution only; do not access them if you are not legally an adult in your jurisdiction. / 部分上游来源面向成年人；本仓库不托管、不生产任何内容，来源链接仅供说明，请自行遵守所在地法律。
 
-## Feature status (v0.12.0-alpha)
+## Feature status (v0.13.0-beta.1)
 
 ### Working / implemented in source
 
 - **One native shell**: bottom navigation is now `首页 / 搜索 / 我的` — brand names are content sources, not top-level destinations.
+- **Native content home (v0.13)**: `UnifiedHomeViewModel` starts three independent feeds and renders a mixed-source hero plus Pixiv daily / JM random / Bika weekly shelves. Bika is requested only when a token exists; the logged-out state shows a login hint instead of triggering an anonymous 401. All original full-app entries remain at the bottom.
 - **Persistent source screens**: JM and Pixiv WebViews are kept alive across tab switches (history, scroll and login state survive); the full Bika native app remains available as its own source tab.
+- **Bika inside the unified shell (v0.13)**: Bika login/registration run in a dedicated `BikaLoginOverlay` that uses Bika's auth state machine without mounting the full Bika content graph. Home/search login prompts open it, successful login returns to the caller, and exiting Bika local settings stays in unified settings. The full native Bika entry is still present and explicit.
+- **Flat theme + immersive reader (v0.13)**: neutral base surfaces with eight accent colors; less rounded cards, tab rows and bottom dock. In the manga reader a page swipe hides all controls and system bars, leaving only a compact top-right time/battery capsule.
+- **JM cover and route health (v0.13)**: covers resolve from `/setting` image hosts and the original `/media/albums/{id}_3x4.jpg?v={update_at}` rule after probing real images; successful hosts and latency are remembered, failed hosts cool down for 60 seconds, and page-image failures retry with another host.
 - **Native unified search (v0.8 tabs + poster grid)**: a single query fans out to Bika, JM and Pixiv concurrently, then shows one source at a time behind **three horizontal category tabs** (哔咔 / JMComic3 / Pixiv). Each tab carries its own loading/error/count state; a slow source never pushes another to the bottom. Results use an adaptive two-column manga-style poster grid, and each source can be retried independently.
 - **Search history**: local, deduplicated, most-recent-first, up to 20 entries; tap to search again or clear the list.
 - **Canonical prompts + per-source query language (v0.11.2)**: `SearchKeywordPlanner` maps one canonical Chinese label to source-specific query variants. Bika/JMComic3 use Chinese translated titles; Pixiv uses Japanese tag forms (e.g. 初音未来 → 初音ミク, 蔚蓝档案 → ブルーアーカイブ, 葬送的芙莉莲 → 葬送のフリーレン). Unknown free text is sent unchanged. The first variant is primary; later variants are tried only when that source's first page is empty, and whichever variant produced results is remembered in `SourceSearchState.appliedQuery` so retry/load-more never switch language mid-pagination. Search history is normalized to the canonical label (old stored aliases included).
@@ -130,14 +138,14 @@ Sanyuanse 是在 **DeepSeek Harness** 中借助 DeepSeek 驱动的编码智能�
   - the former 10/20/30 result cap is replaced by segmented loading (v0.11); loaded card counts and server totals are shown per source;
   - **Bika content preference**: edit the shared Bika blocked-tag list natively (add/remove chips). Those tags are applied to unified Bika search results and remain the same list used by Bika's own feeds;
   - **Pixiv content preferences**: R-18 / R-18G / AI-generated visibility with age confirmation for restricted switches, plus native tag blacklist and artist-ID blacklist fields. The same preferences are applied to native Pixiv search and mirrored into the bundled viewer's own local-storage keys when it is open;
-  - upstream theme, fonts, animation and other appearance pages are intentionally **not** linked from the native settings hub anymore. Only settings that affect what the unified app shows or reads belong here.
+  - **Bika local settings (v0.13)**: `更多哔咔本地设置` opens Bika's local settings inside a unified overlay without requiring login or the full app (night mode, font size, screenshot protection, download limits and logs). Its DNS and blocked-tag entries also stay in unified overlays.
 - **Routing centre** (`设置中心 → 线路与分流中心`):
   - JM host list (auto or manual, persisted, used by native search/detail/pages and synced to the WebView);
   - Pixiv HibiAPI node list (auto or manual, persisted, used by native search/detail and synced to the WebView);
-  - Bika's native DNS direct/split-routing settings page as its entry point;
+  - Bika DNS direct/split-routing settings rendered in the unified `bika_dns` overlay, available without login or entering full Bika;
   - **one-shot latency tests (v0.11)**: one real search request per candidate JM host / Pixiv node is sent concurrently; each row shows milliseconds or timeout/unavailable and the fastest successful line is highlighted as a text hint. It never switches routes automatically.
 - **Bika storage manager (v0.11)**: `设置中心 → 存储与缓存` opens Bika's native storage screen inside the unified shell; shows live Coil image cache size and offline download sizes, clears the image cache, and deletes individual offline comic downloads.
-- **GitHub update checker (v0.11)**: `设置中心 → 更新` compares the app version with the latest GitHub Release (including alpha tags), shows release notes excerpt and device ABI, and opens the GitHub release page or matching APK asset in the browser. No token, no silent install.
+- **GitHub update checker (v0.11, beta-aware since v0.13)**: `设置中心 → 更新` compares the app version with the latest GitHub Release, shows release notes excerpt and device ABI, and opens the GitHub release page or matching APK asset in the browser. Version ordering now follows `alpha < beta < rc < stable` and numeric beta identifiers (`beta.2 < beta.10`). No token, no silent install.
 - **Pure tricolor launcher icon (v0.9.0-alpha, kept in v0.10)**: radial clock-style 120° thirds (12/4/8 o’clock) in red/yellow/blue with only the three colours and thin cream separators. The launcher, round icon, adaptive layers and splash mark contain no upstream source-logo artwork. **Inside the app**, the original Bika / JMComic3 / Pixiv Viewer icons are shown on the source hub, native detail pages and unified history rows to identify each app/source; they are not used as the Sanyuanse launcher identity. Those names and logo artwork remain the property of their respective owners; this is an unofficial project with no endorsement.
 - **In-app declaration screen (v0.6.0-alpha)**: 我的 → 关于 card / 设置中心 → 关于与开源声明; includes hobby/non-commercial/unofficial statement, source/license credits, DeepSeek human–AI collaboration disclosure, adult-content notice and clickable upstream links.
 - **Suggested search keywords (v0.6.0-alpha)**: quick chips on the empty search screen start a unified search immediately.
@@ -149,9 +157,10 @@ Sanyuanse 是在 **DeepSeek Harness** 中借助 DeepSeek 驱动的编码智能�
 - Bika's unified detail is reading-focused: likes, favourites, comments and downloads remain in Bika's full native source tab, not yet in the shared detail template.
 - JM's cross-cutting native preference is currently routing/host selection. Its web language, dark mode and dynamic image-source settings are source-page appearance/transport controls and are not duplicated in native settings yet; Pixiv's language/proxy/quality controls likewise stay source-specific.
 - Routing centre now has one-shot latency tests for JM hosts and Pixiv nodes (Bika's native DNS page has its own IP tests), but it does not automatically switch to the fastest line: manual selection plus ordered fallback remain.
+- **Cross-source search-term synchronization is planned, not in this beta**: the offline dictionary maps a canonical title to each source's own query language, but it does not yet share one unified query state across the three source pages.
 - **Unified history is local-only (v0.10)**: watch history covers Bika/JM/Pixiv details and reader progress on this device (latest 100 works). Unified favourites and a unified download queue are still source-specific / planned; history is not synced across devices.
 - Pixiv novels are not part of the native reader yet; native image viewer has no pinch-zoom/save.
-- The unified reader, v0.8 Bika detail/search/preferences UI, v0.10 history, v0.11 segmented search / storage / latency / update card and the clean release APK have been compile-checked in CI and smoke-tested on a headless Android 11 x86_64 emulator on the NAS. v0.11 clean build verified: search `原神` loaded JMComic3 80 → 400 and Pixiv 17 → 122; storage showed 1.72 MB Coil cache and cleared it to 0.00 B; JM latency test returned four per-line results and a fastest hint; update check returned “已是最新版本”. The emulator had no logged-in Bika account, so Bika's authenticated search pages, chapter resume and physical-device gestures/performance still need a real-device pass. Pixiv *illustrations* intentionally keep the simpler gallery viewer. Automatic next-chapter continuation and double-page spreads are not yet ported from Bika.
+- The unified shell, native home feed, Bika login overlay, back handling, reader, segmented search, settings/storage/latency/update card and clean release APK are compile-tested and smoke-tested on the headless Android 11 x86_64 emulator on the NAS. v0.13.0-beta.1 clean release smoke: Home loaded the mixed hero, Pixiv daily and JM random shelves; Home and search Bika login prompts opened the unified Bika overlay; the full Bika entry remained available; Android back returned to unified Home from Bika's root. The emulator had no logged-in Bika account, so authenticated login/refresh, chapter resume and physical-device gestures/performance still need a real-device pass. Pixiv *illustrations* intentionally keep the simpler gallery viewer. Automatic next-chapter continuation and double-page spreads are not yet ported from Bika.
 - R8 release builds and the separate release signing key are in place since v0.9; reproducible local asset preparation, versioned data migrations and a store-ready release pipeline are still not polished.
 - No third-party web bundle is included in this repository, so a fresh clone is a *source checkout*, not an out-of-the-box full app build until you follow [docs/BUILDING.md](docs/BUILDING.md#prepare-the-web-sources).
 
@@ -191,6 +200,8 @@ Most Sanyuanse-specific code lives in `app/src/main/kotlin/com/shizq/bika/ui/`:
 | File | Responsibility |
 |---|---|
 | `UnifiedRoot.kt` | App-level scaffold, tabs, persistent WebViews, native overlays, settings/routing entry points |
+| `UnifiedHomeViewModel.kt` / `UnifiedHomeScreen.kt` | Native home feed: mixed hero, Pixiv/JM/Bika shelves, login hint and failure retry |
+| `BikaLoginOverlay.kt` | Bika login/registration flow hosted inside the unified shell without mounting the full Bika content graph |
 | `UnifiedSearchViewModel.kt` | Concurrent three-source search orchestration, per-source state, retry and search-history state |
 | `UnifiedPreferencesViewModel.kt` | Bridges Bika's persisted blocked-tag list into the unified native UI |
 | `UnifiedSearchClients.kt` | Native JM and Pixiv clients plus normalized search/detail models |
@@ -199,8 +210,9 @@ Most Sanyuanse-specific code lives in `app/src/main/kotlin/com/shizq/bika/ui/`:
 | `NativeDetailScreen.kt` | One native detail layout for Bika/JM/Pixiv, Bika chapter catalogue, reader dispatch and Pixiv gallery viewer |
 | `UnifiedMangaReader.kt` | Shared Bika/JM/Pixiv-manga reader: immersive controls, gesture zones, modes, progress, auto-scroll, eye-care veil and page cache |
 | `JmPageLoader.kt` | Native JM page download and slice-rearrangement decoder |
-| `UnifiedRouting.kt` | Unified-shell preferences (routing choices, result limit, search history, reader mode/dim/auto-speed/progress, Pixiv display filters/block lists) |
-| `NativeSettingsScreen.kt` | Native settings hub: routing centre, result caps, Bika/Pixiv content preferences, About/Legal |
+| `UnifiedRouting.kt` | Unified-shell preferences (routing choices, theme accent, search history, reader mode/dim/auto-speed/progress, Bika/Pixiv display filters and block lists) |
+| `JmRouteHealth.kt` | Remembers successful JM hosts/latency, orders healthy routes and cools failed hosts down |
+| `NativeSettingsScreen.kt` | Native settings hub: routing centre, storage, Bika local settings, Bika/Pixiv content preferences, updates, About/Legal |
 
 Sanyuanse-specific modifications to upstream Bika are intentionally small: `MainActivity.kt`, `BikaApp.kt`, manifest/resources, plus the files above. This initial public snapshot is based on upstream tag `v1.11.28`; compare it against that tag in a fresh upstream checkout to see the exact delta. Subsequent Sanyuanse changes are in `git log`.
 
@@ -222,23 +234,24 @@ This repository is **not** a redistribution of the three full apps. In particula
 
 <a id="preview"></a>
 
-## Clean public developer preview (v0.12.0-alpha)
+## Clean public developer preview (v0.13.0-beta.1)
 
-The current binary preview is attached to [Releases · v0.12.0-alpha](https://github.com/lsz5h/sanyuanse/releases/tag/v0.12.0-alpha). It is built by the Gradle **release** variant on a NAS from this public source only, then signed with the dedicated Sanyuanse release key. The launcher identity remains original pure-tricolor artwork; original Bika/JMComic3/Pixiv Viewer icons appear only inside the app for source recognition. No third-party web bundles are included. The earlier v0.9.0-alpha release temporarily used custom in-app badges; v0.10 restored the original in-app icons and v0.11.1 keeps that branding.
+The current development binary is attached to [Releases · v0.13.0-beta.1](https://github.com/lsz5h/sanyuanse/releases/tag/v0.13.0-beta.1). It is built by the Gradle **release** variant on a NAS from this public source only, then signed with the dedicated Sanyuanse release key. The launcher identity remains original pure-tricolor artwork; original Bika/JMComic3/Pixiv Viewer icons appear only inside the app for source recognition. No third-party web bundles are included. The tag is `beta.1` because the app is still a development build — cross-source search-term synchronization, unified favourites and a unified download queue are future work. The earlier v0.9.0-alpha release temporarily used custom in-app badges; v0.10 restored the original in-app icons and v0.11.1 keeps that branding.
 
 | Asset | ABI | Size | SHA-256 |
 |---|---|---:|---|
-| `sanyuanse-v0.12.0-alpha-clean-arm64-v8a.apk` | arm64-v8a | 6,477,167 bytes | `a33663bc42e47deba65d9c8ba04b95320e56ba38cf158d9f7fe522a841fbb589` |
-| `sanyuanse-v0.12.0-alpha-clean-armeabi-v7a.apk` | armeabi-v7a | 6,473,075 bytes | `31e9865f51690395584de07c35b83f34554c15daa70bdfcb634811c0aa671ca0` |
-| `sanyuanse-v0.12.0-alpha-clean-x86_64.apk` | x86_64 (emulator) | 6,473,065 bytes | `6cd165cf878849c34a1b9359d58edd2326c7014c813314eb860343df08fa9ec8` |
+| `sanyuanse-v0.13.0-beta.1-clean-arm64-v8a.apk` | arm64-v8a | 6,493,551 bytes | `bc479754bd53b0092cd46d0c7a4c948f6af567ea9b67d32ccaf75c6511e30485` |
+| `sanyuanse-v0.13.0-beta.1-clean-armeabi-v7a.apk` | armeabi-v7a | 6,489,459 bytes | `ac865c3b2f713c15e26c6ec5f2c7f4110f3e3c01e16a0b517506af884ca48506` |
+| `sanyuanse-v0.13.0-beta.1-clean-x86_64.apk` | x86_64 (emulator) | 6,489,449 bytes | `b635f0a33c580fd8e817e1bf3a468869cb0c342a051d59fa67539be365cd4b02` |
 
-- App label: 三原色 · package `com.shizq.bika.unified` · `versionCode 85` · `versionName 1.11.28` (inherited upstream value). In-app Sanyuanse version: `v0.12.0-alpha`.
+- App label: 三原色 · package `com.shizq.bika.unified` · `versionCode 86` · `versionName 1.11.28` (inherited upstream value). In-app Sanyuanse version: `v0.13.0-beta.1`.
 - Release signing certificate SHA-256: `C5:79:32:9E:37:94:1B:3C:3D:41:39:DC:02:4B:5E:00:10:47:72:C5:26:71:63:54:71:AE:20:B4:CC:B5:61:C8`. The public certificate is attached to the release; the private key is kept outside Git with an encrypted backup.
-- **Signing / upgrade path:** v0.12.0 uses the same release key as v0.9–v0.11, so it installs as an upgrade over any of them. That key is distinct from the development key used by earlier local debug-signed builds: uninstall an old 三原色/合漫 debug build before installing this preview on the same phone.
-- **What works:** native unified search/tabs and segmented loading, compact search/home UI, native detail/reader paths, native settings, the in-app declarations, local unified watch history, Bika storage manager, JM/Pixiv route latency tests, and GitHub update checking. Fresh-install v0.11 release APK smoke test on the NAS Android 11 x86_64 KVM emulator: search `原神` returned JMComic3 4,267 total / 80 loaded, auto-continued to 400 after scrolling; Pixiv started at 17 filtered items and continued to 122; Coil cache showed 1.72 MB and cleared to 0.00 B; JM latency test returned per-line values (fastest www.cdnbtd.net · 737 ms in the clean run); update check reported `已是最新版本（v0.11.0-alpha）` against GitHub Releases. v0.12.0-alpha clean x86_64 fresh install: compact search intro works; typing `frieren` showed candidates 葬送的芙莉莲 and 葬送的芙莉莲 第二季; choosing the base returned JMComic3 356 / Pixiv 15; versionCode 85 / UI `v0.12.0-alpha`. v0.10 history/detail/reader smoke results remain recorded in the changelog: Pixiv detail opened and history persisted, JM reader page 2/28 produced `看到 2 / 28 页`, clicking the row reopened native detail with `继续阅读 · 上次到第 2 页` and reader resumed at 2/28.
-- **v0.12.0 verification:** `SearchKeywordPlannerTest` 10/10 passed on the NAS JVM (`:app:testDebugUnitTest --tests com.shizq.bika.ui.SearchKeywordPlannerTest`), including dictionary asset loading, candidate search, ambiguous alias rejection (`fma`), punctuation-insensitive canonical lookup (`我推的孩子`), and per-source queries. Generated dictionary: 802 entries (550 anime, 241 manga, 9 game, 1 character, 1 tag), 645,414 bytes; dev-only upstream inputs are not committed. Full debug build on the Android 11 emulator: typing `frieren` showed candidates 葬送的芙莉莲 + second season; selecting the base searched as 葬送的芙莉莲 with JMComic3 356 / Pixiv 15; typing `fma` showed only the two FMA entries; tapping the 初音未来 chip returned JMComic3 116 / Pixiv 27. Clean release-signed x86_64 fresh install: versionCode 85, UI v0.12.0-alpha; same `frieren` type-ahead + candidate selection returned JMComic3 356 / Pixiv 15. Free-text queries outside the dictionary pass through unchanged; titles remain source-language originals (no machine translation).
+- **Signing / upgrade path:** v0.13.0-beta.1 uses the same release key as v0.9–v0.12, so it installs as an upgrade over any of them. That key is distinct from the development key used by earlier local debug-signed builds (and by the unlisted internal full build): uninstall an old 三原色/合漫 debug or internal build before installing this preview on the same phone.
+- **What works (v0.13.0-beta.1):** native unified search/tabs and segmented loading, the new native home feed with cross-source hero and source shelves, flat theme with accent colors, native detail/reader paths, immersive reader controls, unified Bika login/settings/DNS overlays, the explicit full Bika entry, in-app declarations, local unified watch history, Bika storage manager, JM cover/route health, JM/Pixiv route latency tests, and beta-aware GitHub update checking. Fresh-install v0.13.0-beta.1 clean release smoke: versionCode 86; Home loaded 今日推荐, Pixiv 日榜 (20) and JMComic3 随机推荐 (20); Bika showed “登录后加载周榜与随机推荐 / 去登录”; that action opened the unified Bika login overlay and Back returned to Home; the full Bika entry still opened Bika's own login, and Back at its root returned to unified Home.
+- **Earlier smoke-test record:** Fresh-install v0.11 release APK smoke test on the NAS Android 11 x86_64 KVM emulator: search `原神` returned JMComic3 4,267 total / 80 loaded, auto-continued to 400 after scrolling; Pixiv started at 17 filtered items and continued to 122; Coil cache showed 1.72 MB and cleared to 0.00 B; JM latency test returned per-line values (fastest www.cdnbtd.net · 737 ms in the clean run); update check reported `已是最新版本（v0.11.0-alpha）` against GitHub Releases. v0.12.0-alpha clean x86_64 fresh install: compact search intro works; typing `frieren` showed candidates 葬送的芙莉莲 and 葬送的芙莉莲 第二季; choosing the base returned JMComic3 356 / Pixiv 15; versionCode 85 / UI `v0.12.0-alpha`. v0.10 history/detail/reader smoke results remain recorded in the changelog: Pixiv detail opened and history persisted, JM reader page 2/28 produced `看到 2 / 28 页`, clicking the row reopened native detail with `继续阅读 · 上次到第 2 页` and reader resumed at 2/28.
+- **v0.13.0 verification:** `SearchKeywordPlannerTest` 10/10, `JmRouteHealthTest` 3/3 and `UnifiedUpdateVersionTest` 4/4 passed on the NAS JVM (17 tests, 0 failures). `UnifiedUpdateVersionTest` covers beta parsing, `alpha < beta < rc < stable` ordering, numeric beta ordering and malformed tags. The clean x86_64 package contains only `assets/web/README.md` and no JM/Pixiv web bundles. Actual authenticated Bika login/session recovery was not exercised with credentials in this clean run and still needs a real-device pass. Earlier v0.11/v0.12 smoke results remain in the changelog.
 - **What is intentionally missing:** JMComic3 and Pixiv Viewer web bundles are not included, so their in-app WebView login/source pages and features that require those web bundles are unavailable in this preview. They can still be explored through the project's native clients where the public APIs respond. This is a developer preview, not a Play Store or feature-complete consumer release.
-- **Not yet verified on a physical phone:** authenticated Bika detail/chapter/reader flow and real touch/performance. The emulator had no Bika login and no real phone was attached to this build pass.
+- **Not yet verified on a physical phone in this pass:** authenticated Bika login, detail/chapter/reader flow, remembered-password recovery and real touch/performance. The clean emulator had no Bika login; the separate internal full build was supplied for real-device testing but is not part of the public release.
 - **History notes:** entries are stored only in app-private preferences on the device (latest 100 works, one row per source+work). Clear/remove affect only this local list; account sessions, source favourites and the reader's saved resume positions are not deleted. Bika chapter selection/resume is implemented and compile-checked, but its authenticated end-to-end path could not be exercised on the logged-out emulator.
 
 <a id="faq"></a>

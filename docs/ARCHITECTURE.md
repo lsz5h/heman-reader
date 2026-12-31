@@ -24,14 +24,20 @@ All Sanyuanse-specific source code is in `app/src/main/kotlin/com/shizq/bika/ui/
 
 `UnifiedRoot` is a `Scaffold` with an app-level state machine:
 
-- Bottom destinations (`UnifiedBottomBar`): **首页 / 搜索 / 我的**. The dock is a floating, rounded Material surface; brand names are no longer top-level navigation.
+- Bottom destinations (`UnifiedBottomBar`): **首页 / 搜索 / 我的**. The dock is a compact flat Material surface; brand names are no longer top-level navigation.
 - Content destinations:
-  - `TAB_HOME` → `SourcesHubScreen` (brand header, search entry, three source cards);
+  - `TAB_HOME` → `UnifiedHomeScreen` + `UnifiedHomeViewModel` (brand/search, mixed-source hero, Pixiv/JM/Bika shelves, full-app entries at the bottom);
   - `TAB_SEARCH` → `UnifiedSearchScreen`;
   - `TAB_MINE` → `MineScreen` (profile card, settings entry, planned library tiles, about);
   - `BIKA_SOURCE_TAB` → `SourceTopBar` + the original `BikaApp`;
   - `JM_SOURCE_TAB` / `PIXIV_SOURCE_TAB` → `WebSourceScreen` (source top bar + persistent WebView).
-- Native overlays: `nativeDetail` (native detail/reader for JM/Pixiv) and `nativeOverlay` (`settings` / `routing`). Both hide the bottom dock. System back is handled by Compose `BackHandler`.
+- Native overlays: `nativeDetail` (one native detail/reader for Bika/JM/Pixiv) and `nativeOverlay` (`history` / `settings` / `routing` / `storage` / `about` / `bika_dns` / `bika_settings` / `bika_blocked_tags` / `bika_login`). They hide the bottom dock. System back is handled by Compose `BackHandler` with inner-stack priority.
+
+### Native home feed and Bika without handoff (v0.13)
+
+`UnifiedHomeViewModel` runs three independent source jobs. Pixiv contributes its daily rank, JM its `random_recommend` list, and Bika its weekly leaderboard **only when a local token exists** — Bika's recommendation endpoints answer HTTP 401 when anonymous, and v0.13 also ignores anonymous 401s at the session layer so they cannot erase a real token. A failed or absent source simply omits its shelf; no content is fabricated. The top hero draws up to eight deduplicated works across loaded sources. Home reloads when login state changes.
+
+`UnifiedRoot` hosts `BikaLoginOverlay` as overlay `bika_login` instead of changing `selectedTab` to `BIKA_SOURCE_TAB`. The overlay reuses Bika's `authenticationSection` Login/Register NavDisplay and state machine, but not `BikaApp`'s content graph. `openBikaLogin()` resets the authentication stack to LoginRoute; LoginScreen's success callback and a `LaunchedEffect(isLoggedIn)` both close the overlay, so the user returns to the requesting Home/Search page. Search retries only its Bika section when an error state becomes retryable after login. Home's Bika hint either opens this overlay (logged out) or refreshes the feed (logged in, failed). Bika local settings (`bika_settings`) and its DNS/blocks subpages are overlays too; the explicit full-app row and source-switch menu remain the only routes into `BikaApp`.
 
 ### Persistent web sources
 
@@ -51,7 +57,7 @@ Assets are intercepted by `LocalAssetWebViewClient.shouldInterceptRequest`. The 
 
 Unknown extensionless paths fall back to `index.html` for SPA routes. MIME types are mapped manually and responses are served from the APK asset stream. `network_security_config.xml` allows cleartext for localhost/JM compatibility.
 
-Navigation inside a web source is handled first by `WebView.goBack()`; when there is no web history, back returns home. Explicitly opening a search URL/detail in the same WebView appends to its history — that is intentional for browser-like navigation.
+Navigation inside a web source is handled first by `WebView.goBack()`; when there is no web history, back returns home. Explicitly opening a search URL/detail in the same WebView appends to its history — that is intentional for browser-like navigation. The top-bar back icon exits the source directly; the system back button steps through web history first.
 
 ## Native unified search (v0.3b+)
 
@@ -153,26 +159,28 @@ This was checked against a real page offline; it is not a generic image-scrambli
 - `selectedJmHost` / `selectedPixivBase` (nullable = auto fallback order);
 - `recentSearches` (newline-separated local history).
 
-`NativeSettingsCenter` is a categorized native hub: routing card, segmented-search info, Bika storage manager entry, source content preferences, the GitHub update card, and about. Bika settings remain fully native inside Bika. JM/Pixiv deep settings are not yet bridged item-by-item. Since v0.11 the `UnifiedRoot` overlay `"storage"` renders Bika's `StorageManagerScreen`; that screen reloads storage info in a `LaunchedEffect` on every entry because the Activity-scoped ViewModel can otherwise retain stale disk numbers from an earlier visit.
+`NativeSettingsCenter` is a categorized native hub: routing card, storage manager, Bika local settings, Bika/Pixiv content preferences, the GitHub update card, and about. Since v0.13 Bika's local `SettingsScreen` is also reused as the `bika_settings` overlay (with `bika_dns` / `bika_blocked_tags` sub-overlays), available without login and without switching to the full Bika source. JM/Pixiv deep settings are not yet bridged item-by-item. Since v0.11 the `UnifiedRoot` overlay `"storage"` renders Bika's `StorageManagerScreen`; that screen reloads storage info in a `LaunchedEffect` on every entry because the Activity-scoped ViewModel can otherwise retain stale disk numbers from an earlier visit.
 
 `NativeRoutingCenter`:
 
 - JM: loads `availableHosts()` from the native client; selecting one persists it, reorders native requests to try it first, and pushes `localStorage.apiUrl = "https://<host>/"` + reload to an existing JM WebView.
 - Pixiv: lists native client bases; selecting one persists it, reorders native requests, and writes `localStorage.HIBIAPI_BASE` + reload to an existing Pixiv WebView.
-- Bika: entry opens Bika’s native `DnsSettingsRoute` (direct-IP / latency / best line logic already lives there).
+- Bika: entry opens overlay `bika_dns` rendering `DnsSettingsScreen` (direct-IP / latency / best line logic), also reachable from Bika local settings without login or mounting full Bika.
 - v0.11 latency tests: `测试全部线路延迟` starts concurrent `measureLatency` calls for every JM host or Pixiv node, fills each row with `ms` or `超时 / 不可用`, and shows a fastest-successful hint. Tests send one real search request per line with the client's ~14 s call timeout; they never change the selected route. Auto mode still means try the candidate list in order, falling back on failure; automatic “pick fastest” is not implemented.
 
 ## GitHub update checking (v0.11)
 
-`UnifiedUpdate.kt` is a small public-GitHub API client with no login token. `GitHubUpdateChecker.check()` reads `GET https://api.github.com/repos/lsz5h/sanyuanse/releases?per_page=50` as an anonymous request, ignores drafts, parses `vMAJOR.MINOR.PATCH-…` tags with `parseSanyuanVersion`, and chooses the highest semantic version (pre-release suffixes do not affect ordering). It compares that with `SANYUANSE_VERSION` (currently `v0.12.0-alpha`; upstream `versionName` stays `1.11.28` for package/display continuity). When an update exists it selects the asset whose filename ends with `-<Build.SUPPORTED_ABIS first supported>.apk` (or a universal APK). The settings card uses `LocalUriHandler` to open the GitHub release page or that APK URL in the browser — there is no token, no silent download and no installer permission request. Errors are shown inline with retry and an “open GitHub Releases” fallback.
+`UnifiedUpdate.kt` is a small public-GitHub API client with no login token. `GitHubUpdateChecker.check()` reads `GET https://api.github.com/repos/lsz5h/sanyuanse/releases?per_page=50` as an anonymous request, ignores drafts, parses tags with `parseSanyuanVersion`, and chooses the highest semantic version. Since v0.13 the parser is pre-release aware: `v0.13.0-beta.1` is `0.13.0` stage beta number 1, ordered `alpha < beta < rc < stable`, with numeric identifiers (`beta.2 < beta.10 < final`); malformed or unknown suffixes are ignored. It compares that with `SANYUANSE_VERSION` (currently `v0.13.0-beta.1`; upstream `versionName` stays `1.11.28` for package/display continuity). When an update exists it selects the asset whose filename ends with `-<Build.SUPPORTED_ABIS first supported>.apk` (or a universal APK). The settings card uses `LocalUriHandler` to open the GitHub release page or that APK URL in the browser — there is no token, no silent download and no installer permission request. Errors are shown inline with retry and an “open GitHub Releases” fallback.
 
 ## Compact UI (v0.11.1)
 
 `UnifiedSearchScreen` deliberately has no page title/subtitle anymore: the top area is just the search field (12 dp side padding, 4 dp top). When no query is submitted, `SearchIntro` renders only compact recent-search chips and keyword suggestion chips; the large explanatory cards were removed. After a search, `SearchResults` goes straight to a compact 3-tab source row (no duplicate query/count header); counts live inside the tabs and the footer handles load-more state. The grid uses 12 dp side padding, 10 dp gaps, a 148 dp adaptive column minimum; `UnifiedResultCard` uses 6 dp padding and a 0.70 poster aspect ratio so cover art occupies more of each card. `UnifiedBottomBar` uses a 50 dp inner height, 3 dp vertical margin, 24 dp corners and 22 dp icons. The same pass removed slogan/explanatory paragraphs from the Home hero, Mine/History/Detail screens and Settings hub while keeping content warnings, step hints and legal/about text. Note: the new `docs/assets/screenshots/{home,search,mine}.png` were captured from the v0.11.1/v0.11.2 full internal builds for UI review; public behavior is the same native shell.
 
-## Search return path from Bika
+## Layered back handling (v0.13)
 
-Bika search results navigate inside Bika’s own Navigation3 stack (`ConnectedRoute.UnitedDetailRoute`). Sanyuanse sets `bikaLaunchedFromSearch = true`; while in the Bika source, an additional host `BackHandler` composed after `BikaApp` and the source top-bar back button return to `TAB_SEARCH`. Leaving Bika clears the flag. This is a pragmatic interception layer, not a full multi-back-stack navigation rewrite; see ROADMAP.
+`UnifiedRoot` owns the app-level stack for overlays (`settings` → `routing` → `bika_dns`, storage/about, history, Bika settings/blocks) and for unified Search/Mine, which return to Home instead of closing the Activity. `NativeDetailScreen` handles reader-vs-detail back and the WebView source handles browser history before returning Home.
+
+For the full Bika source, the host checks the current Bika stack depth (`contentBackStack` when logged in, `authenticationBackStack` when logged out). A host `BackHandler` is enabled only at depth 1, so BikaApp's NavDisplay keeps priority for inner pages and the dashboard drawer; at Bika's root the host returns to unified Home. The former `bikaLaunchedFromSearch` flag and its outer unconditional handler were removed when unified login stopped switching to the full Bika tab.
 
 ## Assets and branding
 
