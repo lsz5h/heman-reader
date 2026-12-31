@@ -103,6 +103,19 @@ fun UnifiedSearchScreen(
     val query = state.query.trim()
     var selectedSourceName by rememberSaveable { mutableStateOf(UnifiedSource.BIKA.name) }
     val selectedSource = UnifiedSource.entries.firstOrNull { it.name == selectedSourceName } ?: UnifiedSource.BIKA
+    // If Bika failed only because the user was logged out, the login overlay
+    // closes back onto this same error state. Retry that one source once a
+    // login is available, without touching the other source sections.
+    LaunchedEffect(isBikaLoggedIn, selectedSource, state.searchedQuery) {
+        if (isBikaLoggedIn &&
+            selectedSource == UnifiedSource.BIKA &&
+            state.searchedQuery != null &&
+            state.bika.error != null &&
+            !state.bika.loading
+        ) {
+            viewModel.retrySource(UnifiedSource.BIKA)
+        }
+    }
     val candidateQuery = state.query.trim()
     val candidates = remember(candidateQuery, state.searchedQuery) {
         if (candidateQuery.isEmpty()) {

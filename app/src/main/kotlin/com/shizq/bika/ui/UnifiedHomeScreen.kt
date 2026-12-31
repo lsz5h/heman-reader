@@ -69,6 +69,7 @@ internal fun UnifiedHomeScreen(
     onOpenSource: (Int) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenResult: (UnifiedSearchItem) -> Unit,
+    onOpenBikaLogin: () -> Unit,
     viewModel: UnifiedHomeViewModel = hiltViewModel(),
 ) {
     val state = viewModel.state
@@ -153,7 +154,13 @@ internal fun UnifiedHomeScreen(
             item("home-bika-hint") {
                 HomeBikaHint(
                     isLoggedIn = isBikaLoggedIn,
-                    onClick = { onOpenSource(BIKA_SOURCE_TAB) },
+                    onClick = {
+                        if (isBikaLoggedIn) {
+                            viewModel.load(force = true)
+                        } else {
+                            onOpenBikaLogin()
+                        }
+                    },
                 )
             }
         }
@@ -211,7 +218,7 @@ private fun HomeBikaHint(isLoggedIn: Boolean, onClick: () -> Unit) {
             )
             Text(
                 if (isLoggedIn) {
-                    "暂时没加载出来，点这里打开哔咔"
+                    "暂时没加载出来，点这里重试"
                 } else {
                     "登录后加载周榜与随机推荐"
                 },
@@ -220,7 +227,7 @@ private fun HomeBikaHint(isLoggedIn: Boolean, onClick: () -> Unit) {
             )
         }
         Text(
-            if (isLoggedIn) "打开" else "去登录",
+            if (isLoggedIn) "重试" else "去登录",
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Medium,
             color = HomeBikaAccent,

@@ -119,18 +119,20 @@ fun UnifiedRoot(
     // v0.4: JM/Pixiv search results open this fully native detail/reader,
     // instead of navigating their WebViews to the original website pages.
     var nativeDetail by remember { mutableStateOf<UnifiedSearchItem?>(null) }
-    // "settings" | "routing" | "storage" | "about" | "history" | null — a native overlay above the current tab.
+    // "settings" | "routing" | "storage" | "about" | "history" | "bika_login" | null —
+    // an overlay above the current tab. It does not change the selected source.
     var nativeOverlay by remember { mutableStateOf<String?>(null) }
     var bikaDnsReturn by remember { mutableStateOf("routing") }
     var aboutFromSettings by remember { mutableStateOf(false) }
-    // Bika's detail/reader is already a full native graph. When opened from
-    // unified search, a host back handler returns to the search page instead
-    // of dropping the user into Bika's own navigation history.
-    var bikaLaunchedFromSearch by remember { mutableStateOf(false) }
     val context = LocalContext.current
     remember(context) { UnifiedRouting.init(context) }
-    LaunchedEffect(selectedTab) {
-        if (selectedTab != BIKA_SOURCE_TAB) bikaLaunchedFromSearch = false
+    // A login can also complete through the existing remembered-password
+    // recovery instead of the overlay's submit button. Either way, close the
+    // overlay back onto the page that requested login.
+    LaunchedEffect(isLoggedIn) {
+        if (isLoggedIn && nativeOverlay == "bika_login") {
+            nativeOverlay = null
+        }
     }
     // Long-lived WebView instances. Created lazily the first time a source is opened;
     // deliberately NOT destroyed on tab switches.
@@ -186,6 +188,12 @@ fun UnifiedRoot(
         }
     }
 
+    fun openBikaLogin() {
+        // Always start from LoginRoute, not from a previous registration screen.
+        appState.navigator.resetAuthenticationStack()
+        nativeOverlay = "bika_login"
+    }
+
     fun applyJmHostToOpenWebView(host: String?) {
         val wv = webViews["jm"] ?: return
         val js = if (host == null) {
@@ -232,7 +240,9 @@ fun UnifiedRoot(
             val overlay = nativeOverlay
             // System back / predictive back must pop our overlay stack, not the Activity.
             // settings -> routing -> back goes to settings; settings/about -> back closes the overlay.
-            BackHandler(enabled = detailItem == null && overlay != null) {
+            BackHandler(
+                enabled = detailItem == null && overlay != null && overlay != "bika_login",
+            ) {
                 nativeOverlay = when (overlay) {
                     "routing" -> "settings"
                     "bika_dns" -> bikaDnsReturn
@@ -287,13 +297,21 @@ fun UnifiedRoot(
                 )
             } else if (overlay == "bika_dns") {
                 DnsSettingsScreen(onBackClick = { nativeOverlay = bikaDnsReturn })
+            } else if (overlay == "bika_login") {
+                BikaLoginOverlay(
+                    appState = appState,
+                    onCancel = { nativeOverlay = null },
+                    onLoginSuccess = { nativeOverlay = null },
+                    usePredictiveBack = usePredictiveBack,
+                )
             } else if (overlay == "bika_settings") {
                 SettingsScreen(
                     navigationToLogin = {
                         // SettingsScreen calls this after an explicit logout.
+                        // Keep the user in the unified settings stack instead
+                        // of handing them to the full Bika app.
                         UnifiedRouting.setBikaAutoLoginAllowed(false)
-                        nativeOverlay = null
-                        selectedTab = BIKA_SOURCE_TAB
+                        nativeOverlay = "settings"
                     },
                     navigationToStorageManager = { nativeOverlay = "storage" },
                     navigationToDnsSettings = {
@@ -330,6 +348,7 @@ fun UnifiedRoot(
                         onOpenSource = { selectedTab = it },
                         onOpenSearch = { selectedTab = TAB_SEARCH },
                         onOpenResult = { item -> nativeDetail = item },
+                        onOpenBikaLogin = { openBikaLogin() },
                         viewModel = homeViewModel,
                     )
                 }
@@ -340,10 +359,7 @@ fun UnifiedRoot(
                         // Returning therefore lands back on this search tab, never inside Bika's native home.
                         nativeDetail = item
                     },
-                    onOpenBika = {
-                        bikaLaunchedFromSearch = true
-                        selectedTab = BIKA_SOURCE_TAB
-                    },
+                    onOpenBika = { openBikaLogin() },
                     onOpenWebSearch = { source, query ->
                         when (source) {
                             UnifiedSource.JM -> openSourceSearch(JM_SOURCE_TAB, query)
@@ -372,12 +388,7 @@ fun UnifiedRoot(
                         appState.navigator.authenticationBackStack.size
                     }
                     val exitBika = {
-                        if (bikaLaunchedFromSearch) {
-                            bikaLaunchedFromSearch = false
-                            selectedTab = TAB_SEARCH
-                        } else {
-                            selectedTab = TAB_HOME
-                        }
+                        selectedTab = TAB_HOME
                     }
                     BackHandler(enabled = bikaStackDepth <= 1) {
                         exitBika()

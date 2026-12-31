@@ -54,13 +54,14 @@ import com.shizq.bika.ui.signup.RegistrationScreen
 fun EntryProviderScope<NavKey>.authenticationSection(
     navigateToRegister: () -> Unit,
     onBackClick: () -> Unit,
-    useAnimation: Boolean = true
+    useAnimation: Boolean = true,
+    onLoginSuccess: () -> Unit = {},
 ) {
     entry<AuthenticationRoute.LoginRoute> {
         LoginScreen(
             onNavigateToSignUp = navigateToRegister,
             onNavigateToForgotPassword = {},
-            onNavigateToDashboard = {}
+            onNavigateToDashboard = onLoginSuccess
         )
     }
     entry<AuthenticationRoute.RegisterRoute>(
