@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.shizq.bika.R
+import com.shizq.bika.core.model.theme.DarkThemeConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -122,6 +124,7 @@ private fun SettingsActionCard(
     badge: String,
     badgeColor: Color,
     onClick: () -> Unit,
+    actionText: String = "进入 →",
 ) {
     Surface(
         modifier = Modifier
@@ -153,7 +156,13 @@ private fun SettingsActionCard(
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.width(8.dp))
-            Text("进入 →", style = MaterialTheme.typography.labelMedium, color = badgeColor, fontWeight = FontWeight.SemiBold)
+            Text(
+                actionText,
+                style = MaterialTheme.typography.labelMedium,
+                color = badgeColor,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
         }
     }
 }
@@ -201,21 +210,26 @@ private fun AccentColorPicker() {
 }
 
 /**
- * Native settings hub. v0.8 keeps only settings that change what the unified
- * native app shows: source routing, result caps, Bika blocked
- * tags and Pixiv visibility/blacklist preferences. Upstream theme, typography
- * and animation pages are intentionally no longer linked from here.
+ * Unified settings hub. Global controls live at the top and write into one
+ * shared policy; source-only controls sit underneath with an explicit scope
+ * caption instead of being exposed as a raw Bika SettingsScreen.
  */
 @Composable
 fun NativeSettingsCenter(
     onBack: () -> Unit,
     onOpenRouting: () -> Unit,
     onOpenStorage: () -> Unit,
+    onOpenUpdate: () -> Unit,
+    onOpenJmSettings: () -> Unit,
+    onOpenPixivSettings: () -> Unit,
     onOpenAbout: () -> Unit,
-    onOpenBikaSettings: () -> Unit = {},
     onPixivPrefsChanged: () -> Unit = {},
     prefsViewModel: UnifiedPreferencesViewModel = hiltViewModel(),
 ) {
+    val context = LocalContext.current
+    val global by prefsViewModel.globalSettings.collectAsState()
+    val cacheMode = UnifiedRouting.cacheMode
+    val update = UnifiedUpdateMonitor.result
     val jmHost = UnifiedRouting.selectedJmHost
     val pixivHost = UnifiedRouting.selectedPixivBase?.let { runCatching { Uri.parse(it).host }.getOrNull() } ?: "自动"
     Column(
@@ -231,10 +245,88 @@ fun NativeSettingsCenter(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
         ) {
-            SettingsSection("外观", "应用主色")
+            SettingsSection("外观", "全局生效")
             AccentColorPicker()
+            SettingsChoiceRow(
+                title = "深浅模式",
+                subtitle = "原生界面立即生效；JM 与 Pixiv 网页来源同步写入并保留各自页面位置。",
+                options = listOf(
+                    "跟随系统" to DarkThemeConfig.FOLLOW_SYSTEM,
+                    "浅色" to DarkThemeConfig.OFF,
+                    "深色" to DarkThemeConfig.ON,
+                ),
+                selected = global.darkThemeConfig,
+                onSelect = prefsViewModel::setDarkTheme,
+            )
+            SettingsChoiceRow(
+                title = "文字大小",
+                subtitle = "原生界面字号；网页来源不跟随此项。",
+                options = listOf(
+                    "小" to 0.85f,
+                    "标准" to 1.0f,
+                    "大" to 1.15f,
+                    "特大" to 1.3f,
+                ),
+                selected = global.fontScale,
+                onSelect = prefsViewModel::setFontScale,
+            )
+            PreferenceSwitchRow(
+                title = "返回页面过渡动画",
+                subtitle = "全局原生页面返回时使用滑动转场。",
+                checked = global.usePredictiveBack,
+                onCheckedChange = prefsViewModel::setUsePredictiveBack,
+            )
 
-            SettingsSection("线路与分流")
+            SettingsSection("缓存与下载", "全局缓存模式")
+            SettingsChoiceRow(
+                title = "缓存模式",
+                subtitle = when (cacheMode) {
+                    UnifiedCacheMode.AUTO -> "自动缓存封面、详情图和阅读页；三源共用同一策略。"
+                    UnifiedCacheMode.WIFI_ONLY -> "仅 Wi‑Fi 下写入长期缓存；移动网络仍可在线看图。"
+                    UnifiedCacheMode.OFF -> "不保留可复用的磁盘图片缓存；重复浏览会重新加载。"
+                },
+                options = UnifiedCacheMode.entries.map { it.label to it },
+                selected = cacheMode,
+                onSelect = { mode ->
+                    UnifiedRouting.updateCacheMode(mode)
+                    UnifiedCachePolicy.apply(context, force = true)
+                },
+            )
+            SettingsActionCard(
+                title = "存储与缓存",
+                subtitle = "图片缓存 · 离线漫画",
+                badge = "全局",
+                badgeColor = MaterialTheme.colorScheme.primary,
+                onClick = onOpenStorage,
+                actionText = "打开",
+            )
+            PreferenceSwitchRow(
+                title = "仅 Wi‑Fi 下载",
+                subtitle = "当前用于 Bika 下载任务；统一下载渠道接入后沿用这一项。",
+                checked = global.downloadOverWifiOnly,
+                onCheckedChange = prefsViewModel::setDownloadOverWifiOnly,
+            )
+            SettingsChoiceRow(
+                title = "最大并发下载数",
+                subtitle = "当前用于 Bika 下载任务；统一下载渠道接入后沿用这一项。",
+                options = listOf(1, 2, 3, 5).map { "$it 个章节" to it },
+                selected = global.maxConcurrentDownloads,
+                onSelect = prefsViewModel::setMaxConcurrentDownloads,
+            )
+
+            SettingsSection("隐私与内容", "全局优先，来源按小字生效")
+            PreferenceSwitchRow(
+                title = "防截屏保护",
+                subtitle = "全局生效；禁止截屏并保护后台任务缩略图。",
+                checked = global.secureScreenEnabled,
+                onCheckedChange = prefsViewModel::setSecureScreenEnabled,
+            )
+            NativeContentPreferences(
+                prefsViewModel = prefsViewModel,
+                onPixivPrefsChanged = onPixivPrefsChanged,
+            )
+
+            SettingsSection("线路与网络", "按来源分区")
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -255,42 +347,70 @@ fun NativeSettingsCenter(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
-                        Text("进入 →", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text("打开 →", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "哔咔：DNS 直连与分流\nJM：${jmHost ?: "自动（健康选线）"}\nPixiv：${pixivHost}\n",
+                        "哔咔：DNS 直连与分流（仅 Bika）\nJM：${jmHost ?: "自动（健康选线）"}（仅 JM）\nPixiv：${pixivHost}（仅 Pixiv）",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
 
-            SettingsSection("哔咔本地设置")
+            SettingsSection("应用更新", "GitHub Releases")
             SettingsActionCard(
-                title = "更多哔咔本地设置",
-                subtitle = "夜间模式 · 字号 · 防截屏 · 下载限制 · 日志",
-                badge = "BIKA",
-                badgeColor = Color(0xFFE9548A),
-                onClick = onOpenBikaSettings,
+                title = "应用更新",
+                subtitle = "当前 $SANYUANSE_VERSION · 启动时后台静默检查，进入后可手动检查并查看简短更新日志",
+                badge = "GitHub",
+                badgeColor = MaterialTheme.colorScheme.primary,
+                onClick = onOpenUpdate,
+                actionText = if (update?.updateAvailable == true && update.latest != null) {
+                    "有新版本 ${update.latest.tag}"
+                } else {
+                    "打开"
+                },
             )
 
-            SettingsSection("存储与缓存")
+            SettingsSection("Bika BIKA", "仅 Bika 生效")
+            PreferenceSwitchRow(
+                title = "自动签到",
+                subtitle = "仅 Bika 账号生效。",
+                checked = global.autoCheckIn,
+                onCheckedChange = prefsViewModel::setAutoCheckIn,
+            )
+            PreferenceSwitchRow(
+                title = "连续下拉自动追加",
+                subtitle = "仅 Bika 原生列表生效。",
+                checked = global.continuousScrollEnabled,
+                onCheckedChange = prefsViewModel::setContinuousScrollEnabled,
+            )
+            PreferenceSwitchRow(
+                title = "调试日志",
+                subtitle = "仅 Bika 原生日志生效。",
+                checked = global.isLoggingEnabled,
+                onCheckedChange = prefsViewModel::setLoggingEnabled,
+            )
+
+            SettingsSection("JMComic3", "仅 JM 网页生效")
             SettingsActionCard(
-                title = "清理缓存与离线内容",
-                subtitle = "图片缓存 · 离线漫画",
-                badge = "BIKA",
-                badgeColor = Color(0xFFE9548A),
-                onClick = onOpenStorage,
+                title = "JM 网页专属设置",
+                subtitle = "语言 · 图源 · 快速通道",
+                badge = "JM",
+                badgeColor = Color(0xFFFF8A3D),
+                onClick = onOpenJmSettings,
+                actionText = "打开",
             )
 
-            NativeContentPreferences(
-                prefsViewModel = prefsViewModel,
-                onPixivPrefsChanged = onPixivPrefsChanged,
+            SettingsSection("Pixiv Viewer", "仅 Pixiv 网页生效")
+            SettingsActionCard(
+                title = "Pixiv 网页专属设置",
+                subtitle = "语言 · 列表布局 · 图片画质 · 直连/AppApi · RefreshToken",
+                badge = "Pixiv",
+                badgeColor = Color(0xFF0E9BF0),
+                onClick = onOpenPixivSettings,
+                actionText = "打开",
             )
-
-            SettingsSection("更新", "GitHub Releases")
-            UnifiedUpdateCard()
 
             SettingsSection("关于", "$SANYUANSE_VERSION 公开版")
             Surface(
@@ -315,8 +435,76 @@ fun NativeSettingsCenter(
                 badge = "必读",
                 badgeColor = MaterialTheme.colorScheme.primary,
                 onClick = onOpenAbout,
+                actionText = "打开",
             )
             Spacer(Modifier.height(26.dp))
+        }
+    }
+}
+
+@Composable
+private fun <T> SettingsChoiceRow(
+    title: String,
+    subtitle: String,
+    options: List<Pair<String, T>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            subtitle,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(7.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            options.forEach { (label, value) ->
+                val isSelected = value == selected
+                Surface(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onSelect(value) },
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                    else MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isSelected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun UnifiedUpdateScreen(onBack: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        SettingsTopBar("应用更新", onBack)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            UnifiedUpdateCard()
+            Spacer(Modifier.height(28.dp))
         }
     }
 }
@@ -351,7 +539,7 @@ private fun NativeContentPreferences(
         onPixivPrefsChanged()
     }
 
-    SettingsSection("作品偏好 · 哔咔", "屏蔽标签 · 与 BIKA 共用")
+    SettingsSection("作品偏好 · 哔咔", "仅 Bika 生效")
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(6.dp),
@@ -423,7 +611,7 @@ private fun NativeContentPreferences(
         }
     }
 
-    SettingsSection("作品偏好 · Pixiv", "原生搜索与内嵌网页共用")
+    SettingsSection("作品偏好 · Pixiv", "仅 Pixiv 生效")
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(6.dp),

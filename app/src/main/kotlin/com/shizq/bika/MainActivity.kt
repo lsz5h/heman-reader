@@ -1,6 +1,9 @@
 package com.shizq.bika
 
 import android.os.Bundle
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -31,6 +34,8 @@ import com.shizq.bika.core.ui.composition.LocalWindow
 import com.shizq.bika.ui.SanyuanseTheme
 import com.shizq.bika.ui.UnifiedRouting
 import com.shizq.bika.ui.UnifiedRoot
+import com.shizq.bika.ui.UnifiedCachePolicy
+import com.shizq.bika.ui.UnifiedUpdateMonitor
 import com.shizq.bika.ui.rememberAppState
 import com.shizq.bika.util.isSystemInDarkTheme
 import dagger.Lazy
@@ -58,10 +63,25 @@ class MainActivity : ComponentActivity() {
     lateinit var messageSource: MessageSource
 
     private val viewModel: MainActivityViewModel by viewModels()
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+
+        UnifiedRouting.init(applicationContext)
+        UnifiedCachePolicy.apply(applicationContext, force = true)
+        networkCallback = object : ConnectivityManager.NetworkCallback() {
+            private fun refreshPolicy() {
+                runOnUiThread { UnifiedCachePolicy.apply(applicationContext, force = true) }
+            }
+
+            override fun onAvailable(network: Network) = refreshPolicy()
+            override fun onLost(network: Network) = refreshPolicy()
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = refreshPolicy()
+        }.also { callback ->
+            getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(callback)
+        }
 
         lifecycleScope.launch {
             userPreferencesDataSource.userData
@@ -166,6 +186,7 @@ class MainActivity : ComponentActivity() {
                                 isLoggedIn = state.isLoggedIn,
                                 onLogout = viewModel::logout,
                                 usePredictiveBack = usePredictiveBack,
+                                isDarkTheme = themeSettings.darkTheme,
                             )
                         }
                     }
@@ -179,9 +200,25 @@ class MainActivity : ComponentActivity() {
         lazyStats.get().isTrackingEnabled = true
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Silent every time the app comes to the foreground; never shows a dialog.
+        lifecycleScope.launch { UnifiedUpdateMonitor.refreshSilently() }
+    }
+
     override fun onPause() {
         super.onPause()
         lazyStats.get().isTrackingEnabled = false
+    }
+
+    override fun onDestroy() {
+        networkCallback?.let { callback ->
+            runCatching {
+                getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback)
+            }
+        }
+        networkCallback = null
+        super.onDestroy()
     }
 }
 

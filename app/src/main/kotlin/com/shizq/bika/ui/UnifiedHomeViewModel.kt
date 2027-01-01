@@ -24,6 +24,7 @@ data class UnifiedHomeSection(
 
 data class UnifiedHomeUiState(
     val loading: Boolean = false,
+    val refreshing: Boolean = false,
     val loaded: Boolean = false,
     val hero: List<UnifiedSearchItem> = emptyList(),
     val sections: List<UnifiedHomeSection> = emptyList(),
@@ -45,14 +46,45 @@ class UnifiedHomeViewModel @Inject constructor(
         private set
 
     private var loadJob: Job? = null
+    private var loadedWithBikaLogin: Boolean? = null
     private val jmClient = JmSearchClient()
     private val pixivClient = PixivSearchClient()
 
     fun load(force: Boolean = false) {
+        loadInternal(force = force, refreshing = false, preserveExistingOnFailure = false)
+    }
+
+    /** Called when Home is first composed or the Bika login state changes. */
+    fun ensureLoaded(isBikaLoggedIn: Boolean) {
+        if (loadJob?.isActive == true) return
+        if (!state.loaded || loadedWithBikaLogin != isBikaLoggedIn) {
+            loadInternal(
+                force = state.loaded,
+                refreshing = false,
+                preserveExistingOnFailure = false,
+            )
+        }
+    }
+
+    /** Pull-to-refresh: keep the current feed visible until the new pages arrive. */
+    fun refresh() {
+        if (loadJob?.isActive == true) return
+        loadInternal(force = true, refreshing = true, preserveExistingOnFailure = true)
+    }
+
+    private fun loadInternal(
+        force: Boolean,
+        refreshing: Boolean,
+        preserveExistingOnFailure: Boolean,
+    ) {
         if (loadJob?.isActive == true) return
         if (!force && state.loaded) return
         loadJob = viewModelScope.launch {
-            state = state.copy(loading = true, error = null)
+            state = state.copy(
+                loading = !state.loaded,
+                refreshing = refreshing,
+                error = null,
+            )
             val blockedTags = runCatching {
                 userPreferences.userData.first().filter.blockedTags
                     .map { it.trim().lowercase() }
@@ -101,7 +133,7 @@ class UnifiedHomeViewModel @Inject constructor(
                     .getOrNull().orEmpty()
             }
 
-            val sections = buildList {
+            val nextSections = buildList {
                 val pixiv = pixivJob.await()
                 if (pixiv.isNotEmpty()) add(UnifiedHomeSection("Pixiv · 日榜", UnifiedSource.PIXIV, pixiv))
                 val jm = jmJob.await()
@@ -109,7 +141,9 @@ class UnifiedHomeViewModel @Inject constructor(
                 val (bikaTitle, bikaItems) = bikaJob.await()
                 if (bikaItems.isNotEmpty()) add(UnifiedHomeSection(bikaTitle, UnifiedSource.BIKA, bikaItems))
             }
-            val hero = buildList {
+            val preserveOld = preserveExistingOnFailure && nextSections.isEmpty() && state.sections.isNotEmpty()
+            val sections = if (preserveOld) state.sections else nextSections
+            val hero = if (preserveOld) state.hero else buildList {
                 val queues = sections.map { it.items.toMutableList() }
                 while (size < 8 && queues.any { it.isNotEmpty() }) {
                     queues.forEach { queue ->
@@ -117,8 +151,10 @@ class UnifiedHomeViewModel @Inject constructor(
                     }
                 }
             }
+            loadedWithBikaLogin = !bikaToken.isNullOrBlank()
             state = state.copy(
                 loading = false,
+                refreshing = false,
                 loaded = true,
                 hero = hero,
                 sections = sections,

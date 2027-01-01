@@ -3,6 +3,7 @@ package com.shizq.bika.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.shizq.bika.core.model.SortOrder
@@ -105,6 +106,11 @@ class UnifiedSearchViewModel @Inject constructor(
     var state by mutableStateOf(UnifiedSearchUiState())
         private set
 
+    /** Kept here so source selection and each source's grid position survive detail/reader overlays. */
+    var selectedSource by mutableStateOf(UnifiedSource.BIKA)
+        private set
+    private val gridStates = mutableMapOf<UnifiedSource, LazyGridState>()
+
     private val jmClient = JmSearchClient()
     private val pixivClient = PixivSearchClient()
     private var activePlan: SearchQueryPlan? = null
@@ -113,6 +119,17 @@ class UnifiedSearchViewModel @Inject constructor(
 
     init {
         state = state.copy(recentSearches = UnifiedRouting.recentSearches())
+    }
+
+    fun selectSource(source: UnifiedSource) {
+        selectedSource = source
+    }
+
+    fun gridStateFor(source: UnifiedSource): LazyGridState =
+        gridStates.getOrPut(source) { LazyGridState() }
+
+    private fun resetScrollPositions() {
+        gridStates.values.forEach { it.requestScrollToItem(0) }
     }
 
     fun onQueryChange(value: String) {
@@ -253,6 +270,7 @@ class UnifiedSearchViewModel @Inject constructor(
             return
         }
         cancelSearch()
+        val isNewQuery = state.searchedQuery != query
         val recentSearches = UnifiedRouting.addSearchQuery(query)
         activePlan = plan
         state = UnifiedSearchUiState(
@@ -263,6 +281,7 @@ class UnifiedSearchViewModel @Inject constructor(
             jm = SourceSearchState(loading = true),
             pixiv = SourceSearchState(loading = true),
         )
+        if (isNewQuery) resetScrollPositions()
         searchJobs = listOf(
             viewModelScope.launch { runBika(plan) },
             viewModelScope.launch { runJm(plan) },

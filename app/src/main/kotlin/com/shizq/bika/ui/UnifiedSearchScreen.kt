@@ -23,9 +23,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -47,7 +47,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +54,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -101,8 +102,7 @@ fun UnifiedSearchScreen(
 ) {
     val state = viewModel.state
     val query = state.query.trim()
-    var selectedSourceName by rememberSaveable { mutableStateOf(UnifiedSource.BIKA.name) }
-    val selectedSource = UnifiedSource.entries.firstOrNull { it.name == selectedSourceName } ?: UnifiedSource.BIKA
+    val selectedSource = viewModel.selectedSource
     // If Bika failed only because the user was logged out, the login overlay
     // closes back onto this same error state. Retry that one source once a
     // login is available, without touching the other source sections.
@@ -179,7 +179,8 @@ fun UnifiedSearchScreen(
                 state = state,
                 query = query,
                 selectedSource = selectedSource,
-                onSelectSource = { selectedSourceName = it.name },
+                onSelectSource = viewModel::selectSource,
+                gridState = viewModel.gridStateFor(selectedSource),
                 isBikaLoggedIn = isBikaLoggedIn,
                 onOpenResult = onOpenResult,
                 onOpenBika = onOpenBika,
@@ -316,6 +317,7 @@ private fun SearchResults(
     query: String,
     selectedSource: UnifiedSource,
     onSelectSource: (UnifiedSource) -> Unit,
+    gridState: LazyGridState,
     isBikaLoggedIn: Boolean,
     onOpenResult: (UnifiedSearchItem) -> Unit,
     onOpenBika: () -> Unit,
@@ -366,10 +368,6 @@ private fun SearchResults(
                 SourceEmptyRow(style)
             }
             else -> {
-                val gridState = rememberLazyGridState()
-                LaunchedEffect(selectedSource, state.searchedQuery) {
-                    gridState.scrollToItem(0)
-                }
                 val shouldLoadMore by remember(gridState) {
                     derivedStateOf {
                         val info = gridState.layoutInfo
@@ -496,6 +494,7 @@ private fun SourceResultTab(
     }
     Column(
         modifier = modifier
+            .semantics { this.selected = selected }
             .clickable(onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

@@ -27,10 +27,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -63,6 +65,7 @@ private fun homeSourceLabel(source: UnifiedSource): String = when (source) {
     UnifiedSource.PIXIV -> "Pixiv"
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun UnifiedHomeScreen(
     isBikaLoggedIn: Boolean,
@@ -73,125 +76,130 @@ internal fun UnifiedHomeScreen(
     viewModel: UnifiedHomeViewModel = hiltViewModel(),
 ) {
     val state = viewModel.state
-    LaunchedEffect(Unit) { viewModel.load() }
-    LaunchedEffect(isBikaLoggedIn) { viewModel.load(force = true) }
+    LaunchedEffect(isBikaLoggedIn) { viewModel.ensureLoaded(isBikaLoggedIn) }
 
-    LazyColumn(
+    PullToRefreshBox(
+        isRefreshing = state.refreshing,
+        onRefresh = viewModel::refresh,
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding(),
-        contentPadding = PaddingValues(bottom = 24.dp),
     ) {
-        item("home-header") {
-            HomeHeader(onOpenSearch = onOpenSearch)
-        }
-
-        if (state.hero.isNotEmpty()) {
-            item("home-hero") {
-                Column(modifier = Modifier.padding(top = 8.dp)) {
-                    HomeSectionHeader("今日推荐", "${state.hero.size} 部 · 混合推荐")
-                    HomeHeroCarousel(
-                        items = state.hero,
-                        onOpenResult = onOpenResult,
-                    )
-                }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 24.dp),
+        ) {
+            item("home-header") {
+                HomeHeader(onOpenSearch = onOpenSearch)
             }
-        }
 
-        if (state.hero.isEmpty() && state.sections.isEmpty()) {
-            item("home-feed-state") {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    if (state.loading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.primary,
+            if (state.hero.isNotEmpty()) {
+                item("home-hero") {
+                    Column(modifier = Modifier.padding(top = 8.dp)) {
+                        HomeSectionHeader("今日推荐", "${state.hero.size} 部 · 混合推荐")
+                        HomeHeroCarousel(
+                            items = state.hero,
+                            onOpenResult = onOpenResult,
                         )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "正在加载推荐内容…",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else if (state.error != null) {
-                        Text(
-                            state.error ?: "",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        TextButton(onClick = { viewModel.load(force = true) }) {
-                            Text("重试", color = MaterialTheme.colorScheme.primary)
-                        }
                     }
                 }
             }
-        }
 
-        state.sections.forEach { section ->
-            item("home-section-${section.source.name}") {
-                Column(modifier = Modifier.padding(top = 16.dp)) {
-                    HomeSectionHeader(section.title, "${section.items.size} 部")
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            if (state.hero.isEmpty() && state.sections.isEmpty()) {
+                item("home-feed-state") {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        items(
-                            items = section.items.take(12),
-                            key = { "${section.source.name}-${it.id}" },
-                        ) { item ->
-                            HomePosterCard(item = item, onClick = { onOpenResult(item) })
+                        if (state.loading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(22.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "正在加载推荐内容…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else if (state.error != null) {
+                            Text(
+                                state.error ?: "",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            TextButton(onClick = { viewModel.load(force = true) }) {
+                                Text("重试", color = MaterialTheme.colorScheme.primary)
+                            }
                         }
                     }
                 }
             }
-        }
 
-        if (state.loaded && state.sections.none { it.source == UnifiedSource.BIKA }) {
-            item("home-bika-hint") {
-                HomeBikaHint(
-                    isLoggedIn = isBikaLoggedIn,
-                    onClick = {
-                        if (isBikaLoggedIn) {
-                            viewModel.load(force = true)
-                        } else {
-                            onOpenBikaLogin()
+            state.sections.forEach { section ->
+                item("home-section-${section.source.name}") {
+                    Column(modifier = Modifier.padding(top = 16.dp)) {
+                        HomeSectionHeader(section.title, "${section.items.size} 部")
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(
+                                items = section.items.take(12),
+                                key = { "${section.source.name}-${it.id}" },
+                            ) { item ->
+                                HomePosterCard(item = item, onClick = { onOpenResult(item) })
+                            }
                         }
-                    },
-                )
+                    }
+                }
             }
-        }
 
-        item("home-sources") {
-            Column(modifier = Modifier.padding(top = 22.dp)) {
-                HomeSectionHeader("来源与完整应用", "原版入口")
-                Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                    HomeSourceRow(
-                        title = "哔咔 BIKA",
-                        hint = if (isBikaLoggedIn) "完整原生功能 · 已登录" else "完整原生功能 · 登录与下载",
-                        iconRes = R.drawable.ic_bika,
-                        accent = HomeBikaAccent,
-                        onClick = { onOpenSource(BIKA_SOURCE_TAB) },
+            if (state.loaded && state.sections.none { it.source == UnifiedSource.BIKA }) {
+                item("home-bika-hint") {
+                    HomeBikaHint(
+                        isLoggedIn = isBikaLoggedIn,
+                        onClick = {
+                            if (isBikaLoggedIn) {
+                                viewModel.load(force = true)
+                            } else {
+                                onOpenBikaLogin()
+                            }
+                        },
                     )
-                    Spacer(Modifier.height(10.dp))
-                    HomeSourceRow(
-                        title = "JMComic3",
-                        hint = "原版网页完整功能",
-                        iconRes = R.drawable.ic_source_jm,
-                        accent = HomeJmAccent,
-                        onClick = { onOpenSource(JM_SOURCE_TAB) },
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    HomeSourceRow(
-                        title = "Pixiv Viewer",
-                        hint = "原版网页完整功能",
-                        iconRes = R.drawable.ic_source_pixiv,
-                        accent = HomePixivAccent,
-                        onClick = { onOpenSource(PIXIV_SOURCE_TAB) },
-                    )
+                }
+            }
+
+            item("home-sources") {
+                Column(modifier = Modifier.padding(top = 22.dp)) {
+                    HomeSectionHeader("来源与完整应用", "原版入口")
+                    Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                        HomeSourceRow(
+                            title = "哔咔 BIKA",
+                            hint = if (isBikaLoggedIn) "完整原生功能 · 已登录" else "完整原生功能 · 登录与下载",
+                            iconRes = R.drawable.ic_bika,
+                            accent = HomeBikaAccent,
+                            onClick = { onOpenSource(BIKA_SOURCE_TAB) },
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        HomeSourceRow(
+                            title = "JMComic3",
+                            hint = "原版网页完整功能",
+                            iconRes = R.drawable.ic_source_jm,
+                            accent = HomeJmAccent,
+                            onClick = { onOpenSource(JM_SOURCE_TAB) },
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        HomeSourceRow(
+                            title = "Pixiv Viewer",
+                            hint = "原版网页完整功能",
+                            iconRes = R.drawable.ic_source_pixiv,
+                            accent = HomePixivAccent,
+                            onClick = { onOpenSource(PIXIV_SOURCE_TAB) },
+                        )
+                    }
                 }
             }
         }

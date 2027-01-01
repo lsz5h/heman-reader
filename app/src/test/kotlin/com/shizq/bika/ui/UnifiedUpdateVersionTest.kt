@@ -56,4 +56,22 @@ class UnifiedUpdateVersionTest {
         assertNull(parseSanyuanVersion("v0.13.0-preview.1"))
         assertNull(parseSanyuanVersion("v0.13"))
     }
+
+    @Test
+    fun updateLogShowsOnlyACompactMarkdownBulletDigest() {
+        val notes = """
+            # Release
+            Lead paragraph.
+            - **New home**: pull to refresh
+            - **Search**: keep per-source scroll
+            - Third line
+            - Fourth line
+        """.trimIndent()
+
+        assertEquals(
+            listOf("New home: pull to refresh", "Search: keep per-source scroll", "Third line"),
+            releaseNotesHighlights(notes, maxLines = 3),
+        )
+        assertEquals(emptyList<String>(), releaseNotesHighlights(null))
+    }
 }

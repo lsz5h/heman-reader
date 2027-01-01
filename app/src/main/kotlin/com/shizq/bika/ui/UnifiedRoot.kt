@@ -76,9 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.shizq.bika.R
-import com.shizq.bika.feature.settings.impl.BlockedTagsScreen
 import com.shizq.bika.feature.settings.impl.DnsSettingsScreen
-import com.shizq.bika.feature.settings.impl.SettingsScreen
 import com.shizq.bika.feature.settings.impl.StorageManagerScreen
 import com.shizq.bika.navigation.ConnectedRoute
 import java.io.FileNotFoundException
@@ -114,6 +112,7 @@ fun UnifiedRoot(
     isLoggedIn: Boolean,
     onLogout: () -> Unit,
     usePredictiveBack: Boolean = false,
+    isDarkTheme: Boolean = false,
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(TAB_HOME) }
     // v0.4: JM/Pixiv search results open this fully native detail/reader,
@@ -137,6 +136,8 @@ fun UnifiedRoot(
     // Long-lived WebView instances. Created lazily the first time a source is opened;
     // deliberately NOT destroyed on tab switches.
     val webViews = remember { mutableMapOf<String, WebView>() }
+    var pendingJmSettings by remember { mutableStateOf(false) }
+    var jmPageReady by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -151,6 +152,40 @@ fun UnifiedRoot(
         }
     }
 
+    fun applyWebSourceAppearance(webView: WebView, sourceKey: String) {
+        val dark = isDarkTheme
+        val js = when (sourceKey) {
+            "jm" ->
+                "localStorage.setItem('darkMode',${JSONObject.quote(dark.toString())});" +
+                    "document.documentElement.classList.toggle('dark',$dark);"
+            "pixiv" ->
+                "localStorage.setItem('PXV_DARK',${JSONObject.quote(if (dark) "true" else "")});" +
+                    "document.documentElement.classList.toggle('dark',$dark);" +
+                    "if(document.body){document.body.classList.toggle('dark',$dark);}"
+            else -> return
+        }
+        webView.evaluateJavascript("(function(){try{$js}catch(e){}})()", null)
+    }
+
+    fun applyCachePolicyToWebView(webView: WebView) {
+        webView.settings.cacheMode = if (UnifiedCachePolicy.diskCacheAllowed) {
+            WebSettings.LOAD_DEFAULT
+        } else {
+            WebSettings.LOAD_NO_CACHE
+        }
+        if (!UnifiedCachePolicy.diskCacheAllowed) {
+            runCatching { webView.clearCache(true) }
+        }
+    }
+
+    LaunchedEffect(isDarkTheme) {
+        webViews["jm"]?.let { applyWebSourceAppearance(it, "jm") }
+        webViews["pixiv"]?.let { applyWebSourceAppearance(it, "pixiv") }
+    }
+    LaunchedEffect(UnifiedRouting.cacheMode, UnifiedCachePolicy.diskCacheAllowed) {
+        webViews.values.forEach(::applyCachePolicyToWebView)
+    }
+
     fun jmWebView(): WebView = webViews.getOrPut("jm") {
         createSourceWebView(
             context = context,
@@ -158,7 +193,18 @@ fun UnifiedRoot(
             startUrl = "http://localhost/index.html",
             sourceName = "JM",
             backgroundColor = Color.parseColor("#121212"),
-        )
+            onPageFinished = { webView ->
+                applyWebSourceAppearance(webView, "jm")
+                jmPageReady = true
+                if (pendingJmSettings) {
+                    pendingJmSettings = false
+                    webView.evaluateJavascript(
+                        "sessionStorage.setItem('memberTab','11');location.href='/member';",
+                        null,
+                    )
+                }
+            },
+        ).also(::applyCachePolicyToWebView)
     }
 
     fun pixivWebView(): WebView = webViews.getOrPut("pixiv") {
@@ -168,7 +214,8 @@ fun UnifiedRoot(
             startUrl = "https://localhost/index.html",
             sourceName = "Pixiv",
             backgroundColor = Color.WHITE,
-        )
+            onPageFinished = { applyWebSourceAppearance(it, "pixiv") },
+        ).also(::applyCachePolicyToWebView)
     }
 
     fun openSourceSearch(tab: Int, query: String) {
@@ -192,6 +239,27 @@ fun UnifiedRoot(
         // Always start from LoginRoute, not from a previous registration screen.
         appState.navigator.resetAuthenticationStack()
         nativeOverlay = "bika_login"
+    }
+
+    fun openJmSettings() {
+        nativeOverlay = null
+        selectedTab = JM_SOURCE_TAB
+        val webView = jmWebView()
+        if (jmPageReady) {
+            webView.evaluateJavascript(
+                "sessionStorage.setItem('memberTab','11');location.href='/member';",
+                null,
+            )
+        } else {
+            pendingJmSettings = true
+            webView.loadUrl("http://localhost/index.html")
+        }
+    }
+
+    fun openPixivSettings() {
+        nativeOverlay = null
+        pixivWebView().loadUrl("https://localhost/setting")
+        selectedTab = PIXIV_SOURCE_TAB
     }
 
     fun applyJmHostToOpenWebView(host: String?) {
@@ -246,9 +314,8 @@ fun UnifiedRoot(
                 nativeOverlay = when (overlay) {
                     "routing" -> "settings"
                     "bika_dns" -> bikaDnsReturn
-                    "bika_settings" -> "settings"
-                    "bika_blocked_tags" -> "bika_settings"
                     "storage" -> "settings"
+                    "update" -> "settings"
                     "about" -> if (aboutFromSettings) "settings" else null
                     else -> null
                 }
@@ -279,6 +346,8 @@ fun UnifiedRoot(
                 AboutLegalScreen(onBack = { nativeOverlay = if (aboutFromSettings) "settings" else null })
             } else if (overlay == "storage") {
                 StorageManagerScreen(onBackClick = { nativeOverlay = "settings" })
+            } else if (overlay == "update") {
+                UnifiedUpdateScreen(onBack = { nativeOverlay = "settings" })
             } else if (overlay == "routing") {
                 NativeRoutingCenter(
                     onBack = { nativeOverlay = "settings" },
@@ -304,30 +373,14 @@ fun UnifiedRoot(
                     onLoginSuccess = { nativeOverlay = null },
                     usePredictiveBack = usePredictiveBack,
                 )
-            } else if (overlay == "bika_settings") {
-                SettingsScreen(
-                    navigationToLogin = {
-                        // SettingsScreen calls this after an explicit logout.
-                        // Keep the user in the unified settings stack instead
-                        // of handing them to the full Bika app.
-                        UnifiedRouting.setBikaAutoLoginAllowed(false)
-                        nativeOverlay = "settings"
-                    },
-                    navigationToStorageManager = { nativeOverlay = "storage" },
-                    navigationToDnsSettings = {
-                        bikaDnsReturn = "bika_settings"
-                        nativeOverlay = "bika_dns"
-                    },
-                    navigationToBlockedTags = { nativeOverlay = "bika_blocked_tags" },
-                    onBackClick = { nativeOverlay = "settings" },
-                )
-            } else if (overlay == "bika_blocked_tags") {
-                BlockedTagsScreen(onBackClick = { nativeOverlay = "bika_settings" })
             } else if (overlay == "settings") {
                 NativeSettingsCenter(
                     onBack = { nativeOverlay = null },
                     onOpenRouting = { nativeOverlay = "routing" },
                     onOpenStorage = { nativeOverlay = "storage" },
+                    onOpenUpdate = { nativeOverlay = "update" },
+                    onOpenJmSettings = { openJmSettings() },
+                    onOpenPixivSettings = { openPixivSettings() },
                     onPixivPrefsChanged = {
                         webViews["pixiv"]?.evaluateJavascript(
                             pixivLocalStoragePrefsJs() + "location.reload();",
@@ -338,7 +391,6 @@ fun UnifiedRoot(
                         aboutFromSettings = true
                         nativeOverlay = "about"
                     },
-                    onOpenBikaSettings = { nativeOverlay = "bika_settings" },
                 )
             } else when (selectedTab) {
                 TAB_HOME -> {
@@ -1114,6 +1166,7 @@ private fun createSourceWebView(
     startUrl: String,
     sourceName: String,
     backgroundColor: Int,
+    onPageFinished: ((WebView) -> Unit)? = null,
 ): WebView {
     val startUri = Uri.parse(startUrl)
     val scheme = startUri.scheme ?: "https"
@@ -1145,7 +1198,13 @@ private fun createSourceWebView(
         }
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-        webViewClient = LocalAssetWebViewClient(context.applicationContext, assetRoot, scheme, host)
+        webViewClient = LocalAssetWebViewClient(
+            context.applicationContext,
+            assetRoot,
+            scheme,
+            host,
+            onPageFinished,
+        )
         webChromeClient = object : WebChromeClient() {
             override fun onCreateWindow(
                 view: WebView,
@@ -1190,7 +1249,18 @@ private class LocalAssetWebViewClient(
     private val assetRoot: String,
     private val assetScheme: String,
     private val assetHost: String,
+    private val onPageFinished: ((WebView) -> Unit)? = null,
 ) : WebViewClient() {
+
+    override fun onPageFinished(view: WebView, url: String) {
+        super.onPageFinished(view, url)
+        val uri = Uri.parse(url)
+        if (assetScheme.equals(uri.scheme, ignoreCase = true) &&
+            assetHost.equals(uri.host, ignoreCase = true)
+        ) {
+            onPageFinished?.invoke(view)
+        }
+    }
 
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
         val uri = request.url

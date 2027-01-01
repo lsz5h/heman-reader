@@ -126,6 +126,31 @@ data class UnifiedUpdateCheck(
     val deviceAbi: String?,
 )
 
+/** Process-wide result shared by the silent launch check and the Settings update entry. */
+object UnifiedUpdateMonitor {
+    var result by mutableStateOf<UnifiedUpdateCheck?>(null)
+        private set
+    private var inFlight = false
+
+    suspend fun refreshSilently() {
+        if (inFlight) return
+        inFlight = true
+        try {
+            result = GitHubUpdateChecker().check()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // A silent startup check must never interrupt or pop up anything.
+        } finally {
+            inFlight = false
+        }
+    }
+
+    fun publish(check: UnifiedUpdateCheck) {
+        result = check
+    }
+}
+
 /**
  * Tiny GitHub Releases client for the in-app update card. It only reads the
  * public release list — no token, no auto-install, no silent download. The
@@ -218,7 +243,7 @@ fun UnifiedUpdateCard() {
     val scope = rememberCoroutineScope()
     val checker = remember { GitHubUpdateChecker() }
     var checking by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<UnifiedUpdateCheck?>(null) }
+    val result = UnifiedUpdateMonitor.result
     var error by remember { mutableStateOf<String?>(null) }
 
     fun open(url: String) {
@@ -229,10 +254,9 @@ fun UnifiedUpdateCard() {
         if (checking) return
         checking = true
         error = null
-        result = null
         scope.launch {
             try {
-                result = checker.check()
+                UnifiedUpdateMonitor.publish(checker.check())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -314,17 +338,6 @@ fun UnifiedUpdateCard() {
                         Spacer(Modifier.height(2.dp))
                         Text(latest.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    val excerpt = releaseNotesExcerpt(latest.notes)
-                    if (excerpt.isNotBlank()) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            excerpt,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 4,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
                     Spacer(Modifier.height(4.dp))
                     Text(
                         "当前 ${checked.currentVersion} → ${latest.tag} · 设备 ABI：${checked.deviceAbi ?: "未知"}",
@@ -370,14 +383,59 @@ fun UnifiedUpdateCard() {
                     TextButton(onClick = { open(SANYUANSE_GITHUB_RELEASES_URL) }) { Text("打开发布页") }
                 }
             }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "更新日志",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val highlights = releaseNotesHighlights(result?.latest?.notes, maxLines = 3)
+                .ifEmpty { CURRENT_RELEASE_HIGHLIGHTS }
+            highlights.forEach { line ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Text(
+                        "·",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        line,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }
 
-private fun releaseNotesExcerpt(notes: String): String =
-    notes.lineSequence()
+private val CURRENT_RELEASE_HIGHLIGHTS = listOf(
+    "首页推荐只在打开应用时加载，支持顶部下拉刷新",
+    "三个搜索来源各自记住来源标签和浏览位置",
+    "Pixiv 插画一次点击图文同屏；Bika 登录留在应用内",
+    "设置中心支持统一缓存模式、全局外观与静默更新提示",
+)
+
+/** A compact 2-4 line digest, never the full changelog. */
+internal fun releaseNotesHighlights(notes: String?, maxLines: Int = 3): List<String> {
+    if (notes.isNullOrBlank()) return emptyList()
+    return notes.lineSequence()
         .map { it.trim() }
-        .filter { it.isNotEmpty() && !it.startsWith("```") }
-        .take(6)
-        .joinToString("\n")
-        .take(420)
+        .filter { it.startsWith("- ") || it.startsWith("* ") }
+        .map { line ->
+            line.removePrefix("- ").removePrefix("* ")
+                .replace("**", "")
+                .replace("`", "")
+                .trim()
+        }
+        .filter { it.isNotEmpty() }
+        .take(maxLines)
+        .toList()
+}

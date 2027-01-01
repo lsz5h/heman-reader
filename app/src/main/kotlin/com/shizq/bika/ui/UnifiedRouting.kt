@@ -4,7 +4,14 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+
+enum class UnifiedCacheMode(val label: String) {
+    AUTO("自动缓存"),
+    WIFI_ONLY("仅 Wi‑Fi"),
+    OFF("不缓存"),
+}
 
 /**
  * Small app-local preference store for the unified shell.
@@ -28,6 +35,7 @@ object UnifiedRouting {
     private const val KEY_WATCH_HISTORY = "unified_watch_history"
     private const val KEY_THEME_ACCENT = "theme_accent"
     private const val KEY_BIKA_AUTO_LOGIN = "bika_auto_login_allowed"
+    private const val KEY_CACHE_MODE = "cache_mode"
     private val DefaultAccentArgb = 0xFF356DFF.toInt()
 
     @Volatile
@@ -66,6 +74,9 @@ object UnifiedRouting {
     @Volatile
     var bikaAutoLoginAllowed: Boolean = false
         private set
+    /** Global media cache policy; see UnifiedCachePolicy for enforcement. */
+    var cacheMode by mutableStateOf(UnifiedCacheMode.AUTO)
+        private set
 
     private var prefs: SharedPreferences? = null
 
@@ -87,6 +98,9 @@ object UnifiedRouting {
             pixivBlockedUids = parsePrefSet(p.getString(KEY_PIXIV_BLOCK_UIDS, "").orEmpty())
             accentArgb = p.getInt(KEY_THEME_ACCENT, DefaultAccentArgb)
             bikaAutoLoginAllowed = p.getBoolean(KEY_BIKA_AUTO_LOGIN, false)
+            cacheMode = runCatching {
+                UnifiedCacheMode.valueOf(p.getString(KEY_CACHE_MODE, UnifiedCacheMode.AUTO.name) ?: UnifiedCacheMode.AUTO.name)
+            }.getOrDefault(UnifiedCacheMode.AUTO)
         }
     }
 
@@ -98,6 +112,11 @@ object UnifiedRouting {
     fun setBikaAutoLoginAllowed(enabled: Boolean) {
         bikaAutoLoginAllowed = enabled
         prefs?.edit()?.putBoolean(KEY_BIKA_AUTO_LOGIN, enabled)?.apply()
+    }
+
+    fun updateCacheMode(mode: UnifiedCacheMode) {
+        cacheMode = mode
+        prefs?.edit()?.putString(KEY_CACHE_MODE, mode.name)?.apply()
     }
 
     fun setSelectedJmHost(host: String?) {

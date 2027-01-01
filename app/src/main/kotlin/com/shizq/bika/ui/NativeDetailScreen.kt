@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -122,27 +123,29 @@ fun NativeDetailScreen(
                 }
                 is NativeDetailState.Pixiv -> {
                     val d = detail.detail
-                    val resumePage = UnifiedRouting.readerProgress("pixiv:${item.id}")
-                    DetailContent(
-                        sourceLabel = "Pixiv Viewer",
-                        title = d.title,
-                        author = d.author,
-                        meta = listOfNotNull(d.mediaKind, "共 ${d.pageCount} 页").joinToString(" · "),
-                        tags = d.tags,
-                        description = d.description,
-                        coverUrl = d.coverUrl,
-                        iconRes = R.drawable.ic_source_pixiv,
-                        accent = DetailPixivAccent,
-                        actionLabel = if (d.mediaKind == "漫画" && resumePage > 1) {
-                            "继续阅读 · 上次到第 $resumePage 页"
-                        } else if (d.mediaKind == "漫画") {
-                            "原生漫画阅读 · 共 ${d.pageUrls.size} 页"
-                        } else {
-                            "原画廊模式 · 查看 ${d.pageUrls.size} 页"
-                        },
-                        onAction = { viewModel.openReader(item) },
-                        onBack = onBack,
-                    )
+                    if (d.mediaKind != "漫画") {
+                        PixivIllustrationDetail(detail = d, onBack = onBack)
+                    } else {
+                        val resumePage = UnifiedRouting.readerProgress("pixiv:${item.id}")
+                        DetailContent(
+                            sourceLabel = "Pixiv Viewer",
+                            title = d.title,
+                            author = d.author,
+                            meta = listOfNotNull(d.mediaKind, "共 ${d.pageCount} 页").joinToString(" · "),
+                            tags = d.tags,
+                            description = d.description,
+                            coverUrl = d.coverUrl,
+                            iconRes = R.drawable.ic_source_pixiv,
+                            accent = DetailPixivAccent,
+                            actionLabel = if (resumePage > 1) {
+                                "继续阅读 · 上次到第 $resumePage 页"
+                            } else {
+                                "原生漫画阅读 · 共 ${d.pageUrls.size} 页"
+                            },
+                            onAction = { viewModel.openReader(item) },
+                            onBack = onBack,
+                        )
+                    }
                 }
                 is NativeDetailState.Bika -> {
                     val d = detail.detail
@@ -211,6 +214,155 @@ fun NativeDetailScreen(
             urls = reader.urls,
             onBack = viewModel::closeReader,
         )
+    }
+}
+
+/**
+ * Pixiv illustrations open straight into a single page that keeps the image
+ * pager and all artwork text together. Only Pixiv manga keeps the separate
+ * detail → reader step.
+ */
+@Composable
+private fun PixivIllustrationDetail(
+    detail: PixivDetail,
+    onBack: () -> Unit,
+) {
+    val pages = detail.pageUrls.ifEmpty { listOfNotNull(detail.coverUrl) }
+    val pagerState = rememberPagerState(pageCount = { pages.size.coerceAtLeast(1) })
+    val imageHeight = (LocalConfiguration.current.screenHeightDp * 0.56f)
+        .coerceAtLeast(340f)
+        .dp
+
+    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        DetailTopBar(
+            sourceLabel = "Pixiv Viewer",
+            iconRes = R.drawable.ic_source_pixiv,
+            accent = DetailPixivAccent,
+            onBack = onBack,
+        )
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            contentPadding = PaddingValues(bottom = 28.dp),
+        ) {
+            item("pixiv-illustration-images") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(imageHeight)
+                        .background(ReaderBackground),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (pages.isEmpty()) {
+                        Text(
+                            "这个作品暂时没有可取回的图片",
+                            color = Color(0xFFA8A8B0),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    } else {
+                        HorizontalPager(
+                            state = pagerState,
+                            modifier = Modifier.fillMaxSize(),
+                        ) { page ->
+                            AsyncImage(
+                                model = pages.getOrNull(page),
+                                contentDescription = "第 ${page + 1} 页",
+                                modifier = Modifier.fillMaxSize().padding(4.dp),
+                                contentScale = ContentScale.Fit,
+                            )
+                        }
+                    }
+                    if (pages.size > 1) {
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(12.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0x99000000),
+                        ) {
+                            Text(
+                                "${pagerState.currentPage + 1} / ${pages.size}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            item("pixiv-illustration-info") {
+                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = DetailPixivAccent.copy(alpha = 0.15f),
+                    ) {
+                        Text(
+                            "Pixiv Viewer",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DetailPixivAccent,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        detail.title.ifBlank { "无题" },
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "画师：${detail.author}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        listOfNotNull(
+                            detail.mediaKind,
+                            "共 ${detail.pageCount.coerceAtLeast(pages.size)} 页",
+                        ).joinToString(" · "),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = DetailPixivAccent,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (detail.tags.isNotEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            detail.tags.take(14).forEach { tag ->
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                ) {
+                                    Text(
+                                        "#$tag",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(20.dp))
+                    Text(
+                        "简介",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        detail.description.ifBlank { "暂无简介" },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
     }
 }
 
