@@ -265,20 +265,11 @@ private fun HomeBikaHint(isLoggedIn: Boolean, onClick: () -> Unit) {
 private fun HomeHeader(onOpenSearch: () -> Unit) {
     Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(MaterialTheme.colorScheme.primary),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    "三",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Black,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                )
-            }
+            Image(
+                painter = painterResource(R.drawable.ic_launcher_foreground),
+                contentDescription = null,
+                modifier = Modifier.size(38.dp),
+            )
             Spacer(Modifier.width(10.dp))
             Column {
                 Text(

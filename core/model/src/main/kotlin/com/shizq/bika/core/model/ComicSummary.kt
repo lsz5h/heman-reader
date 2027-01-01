@@ -34,6 +34,8 @@ data class ComicSummary(
     val image: RemoteImage,
     val isFavourited: Boolean = false,
     val readingStatus: ComicReadingStatus? = null,
+    @SerialName("chineseTeam")
+    val chineseTeam: String = "",
 )
 
 @Serializable

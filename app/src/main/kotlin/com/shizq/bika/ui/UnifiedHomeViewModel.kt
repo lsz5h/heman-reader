@@ -266,6 +266,7 @@ class UnifiedHomeViewModel @Inject constructor(
                     coverUrl = comic.image.originalImageUrl
                         .takeIf { it.isNotBlank() && !it.endsWith("static/") },
                     category = comic.categories.firstOrNull(),
+                    chineseTeam = comic.chineseTeam,
                 )
             }
 

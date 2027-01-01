@@ -221,7 +221,7 @@ internal fun UnifiedMangaReader(
     val sourceLabel = sourceLabelOverride ?: when {
         progressKey.startsWith("jm:") -> "JMComic3"
         progressKey.startsWith("bika:") -> "哔咔 BIKA"
-        progressKey.startsWith("pixiv:") -> "Pixiv 漫画"
+        progressKey.startsWith("pixiv:") -> "Pixiv Viewer"
         progressKey.startsWith("offline:") -> "离线阅读"
         else -> "统一阅读器"
     }
@@ -1056,12 +1056,6 @@ private fun ReaderSettingsSheet(
             "阅读设置",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "JM 与 Pixiv 漫画共用；进度会按作品自动记住。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(18.dp))
         Text("阅读模式", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)

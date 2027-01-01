@@ -83,17 +83,36 @@ private val DetailJmAccent = ComposeColor(0xFFFF8A3D)
 private val DetailPixivAccent = ComposeColor(0xFF0E9BF0)
 private val ReaderBackground = Color(0xFF0E0E10)
 
+private data class PendingCreator(
+    val name: String,
+    val kind: String,
+)
+
+private fun detailSourceLabel(source: UnifiedSource): String = when (source) {
+    UnifiedSource.BIKA -> "哔咔 BIKA"
+    UnifiedSource.JM -> "JMComic3"
+    UnifiedSource.PIXIV -> "Pixiv Viewer"
+}
+
+private fun splitDetailCreators(raw: String): List<String> =
+    SearchKeywordPlanner.splitCreators(raw)
+
+private fun splitDetailAuthors(raw: String): List<String> =
+    splitDetailCreators(raw).ifEmpty { listOf("未知作者") }
+
 @Composable
 fun NativeDetailScreen(
     item: UnifiedSearchItem,
     onBack: () -> Unit,
     hasCurrentSearch: Boolean,
     onTagAction: (String, DetailTagAction) -> Unit,
+    onCreatorAction: (String, String, DetailTagAction) -> Unit,
     viewModel: NativeDetailViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pendingTag by remember { mutableStateOf<String?>(null) }
+    var pendingCreator by remember { mutableStateOf<PendingCreator?>(null) }
     var downloadBusy by remember { mutableStateOf(false) }
     val isFavorite = UnifiedFavorites.isFavorite(item.source, item.id)
     fun toggleFavorite() {
@@ -142,7 +161,8 @@ fun NativeDetailScreen(
                     DetailContent(
                         sourceLabel = "JMComic3",
                         title = d.title,
-                        author = d.authors.joinToString(" / ").ifBlank { "未知作者" },
+                        authors = d.authors.map { it.trim() }.filter { it.isNotEmpty() }
+                            .ifEmpty { listOf("未知作者") },
                         meta = "共 ${d.totalPhotos} 页",
                         tags = d.tags,
                         description = d.description,
@@ -153,6 +173,9 @@ fun NativeDetailScreen(
                         onAction = { viewModel.openReader(item) },
                         onBack = onBack,
                         onSearchTag = { pendingTag = it },
+                        onSearchCreator = { name, kind ->
+                            pendingCreator = PendingCreator(name, kind)
+                        },
                         isFavorite = isFavorite,
                         onToggleFavorite = { toggleFavorite() },
                         onDownload = { startDownload(null) },
@@ -168,6 +191,9 @@ fun NativeDetailScreen(
                             fallbackCoverUrl = item.coverUrl,
                             onBack = onBack,
                             onSearchTag = { pendingTag = it },
+                            onSearchCreator = { name, kind ->
+                                pendingCreator = PendingCreator(name, kind)
+                            },
                             isFavorite = isFavorite,
                             onToggleFavorite = { toggleFavorite() },
                             onDownload = { useOriginal -> startDownload(null, useOriginal) },
@@ -178,7 +204,7 @@ fun NativeDetailScreen(
                         DetailContent(
                             sourceLabel = "Pixiv Viewer",
                             title = d.title,
-                            author = d.author,
+                            authors = splitDetailAuthors(d.author),
                             meta = listOfNotNull(d.mediaKind, "共 ${d.pageCount} 页").joinToString(" · "),
                             tags = d.tags,
                             description = d.description,
@@ -194,6 +220,9 @@ fun NativeDetailScreen(
                             onAction = { viewModel.openReader(item) },
                             onBack = onBack,
                             onSearchTag = { pendingTag = it },
+                            onSearchCreator = { name, kind ->
+                                pendingCreator = PendingCreator(name, kind)
+                            },
                             isFavorite = isFavorite,
                             onToggleFavorite = { toggleFavorite() },
                             onDownload = { startDownload(null) },
@@ -214,7 +243,8 @@ fun NativeDetailScreen(
                     DetailContent(
                         sourceLabel = "哔咔 BIKA",
                         title = d.title,
-                        author = listOf(d.author, d.chineseTeam).filter { it.isNotBlank() }.distinct().joinToString(" · "),
+                        authors = splitDetailAuthors(d.author),
+                        chineseTeam = splitDetailCreators(d.chineseTeam),
                         meta = listOf(
                             if (d.finished) "已完结" else "连载中",
                             "共 ${d.chapterCount} 话",
@@ -242,6 +272,9 @@ fun NativeDetailScreen(
                         },
                         onBack = onBack,
                         onSearchTag = { pendingTag = it },
+                        onSearchCreator = { name, kind ->
+                            pendingCreator = PendingCreator(name, kind)
+                        },
                         isFavorite = isFavorite,
                         onToggleFavorite = { toggleFavorite() },
                         onDownload = {
@@ -256,7 +289,7 @@ fun NativeDetailScreen(
         }
         NativeReaderState.Loading -> ReaderStatus(
             title = "正在取回漫画页面…",
-            subtitle = "JMComic3",
+            subtitle = detailSourceLabel(item.source),
             onBack = viewModel::closeReader,
         )
         is NativeReaderState.Error -> ReaderStatus(
@@ -269,6 +302,7 @@ fun NativeDetailScreen(
             title = reader.title,
             pages = reader.pages,
             progressKey = reader.progressKey,
+            sourceLabelOverride = detailSourceLabel(item.source),
             onBack = viewModel::closeReader,
             onReloadPages = reader.jmAlbumId?.let { albumId ->
                 { viewModel.reloadJmPages(albumId) }
@@ -281,13 +315,26 @@ fun NativeDetailScreen(
         )
     }
     pendingTag?.let { tag ->
-        TagActionSheet(
-            tag = tag,
+        SearchTokenActionSheet(
+            noun = "标签",
+            display = "#$tag",
             hasCurrentSearch = hasCurrentSearch,
             onDismiss = { pendingTag = null },
             onAction = { action ->
                 pendingTag = null
                 onTagAction(tag, action)
+            },
+        )
+    }
+    pendingCreator?.let { creator ->
+        SearchTokenActionSheet(
+            noun = if (creator.kind == SEARCH_KIND_TEAM) "汉化组" else "作者",
+            display = creator.name,
+            hasCurrentSearch = hasCurrentSearch,
+            onDismiss = { pendingCreator = null },
+            onAction = { action ->
+                pendingCreator = null
+                onCreatorAction(creator.name, creator.kind, action)
             },
         )
     }
@@ -304,6 +351,7 @@ private fun PixivIllustrationDetail(
     fallbackCoverUrl: String?,
     onBack: () -> Unit,
     onSearchTag: (String) -> Unit,
+    onSearchCreator: (String, String) -> Unit,
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
     onDownload: (Boolean) -> Unit,
@@ -408,10 +456,11 @@ private fun PixivIllustrationDetail(
                         color = MaterialTheme.colorScheme.onBackground,
                     )
                     Spacer(Modifier.height(8.dp))
-                    Text(
-                        "画师：${detail.author}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    CreatorLine(
+                        label = "画师",
+                        names = splitDetailAuthors(detail.author),
+                        kind = SEARCH_KIND_AUTHOR,
+                        onSearchCreator = onSearchCreator,
                     )
                     Spacer(Modifier.height(4.dp))
                     Row(
@@ -488,12 +537,52 @@ private fun PixivIllustrationDetail(
     }
 }
 
+@Composable
+private fun CreatorLine(
+    label: String,
+    names: List<String>,
+    kind: String,
+    onSearchCreator: (String, String) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "$label：",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        names.forEachIndexed { index, name ->
+            if (index > 0) {
+                Text(
+                    " / ",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                name,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable { onSearchCreator(name, kind) }
+                    .padding(horizontal = 3.dp, vertical = 2.dp),
+            )
+        }
+    }
+}
+
 private fun v23ActionLabel(count: Int): String =
     if (count > 0) "原生阅读 · 共 $count 页" else "暂无可读页面"
 
 @Composable
-private fun TagActionSheet(
-    tag: String,
+private fun SearchTokenActionSheet(
+    noun: String,
+    display: String,
     hasCurrentSearch: Boolean,
     onDismiss: () -> Unit,
     onAction: (DetailTagAction) -> Unit,
@@ -506,43 +595,38 @@ private fun TagActionSheet(
                 .padding(bottom = 24.dp),
         ) {
             Text(
-                "标签",
+                noun,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                "#$tag",
+                display,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                if (hasCurrentSearch) {
-                    "选择这个标签在当前搜索中的用途。"
-                } else {
-                    "当前没有进行中的搜索，可直接开始全新搜索。"
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(12.dp))
+            if (!hasCurrentSearch) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "当前没有进行中的搜索",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(10.dp))
             TagActionRow(
                 title = "添加到当前搜索",
-                subtitle = "并入当前关键词，结果需要同时满足",
                 enabled = hasCurrentSearch,
                 onClick = { onAction(DetailTagAction.ADD_TO_CURRENT) },
             )
             TagActionRow(
-                title = "排除这个标签",
-                subtitle = "从当前结果中隐藏包含这个标签的作品",
+                title = "排除这个$noun",
                 enabled = hasCurrentSearch,
                 onClick = { onAction(DetailTagAction.EXCLUDE) },
             )
             TagActionRow(
                 title = "全新搜索",
-                subtitle = "清空当前关键词，只用这个标签重新搜索",
                 enabled = true,
                 onClick = { onAction(DetailTagAction.NEW_SEARCH) },
             )
@@ -560,7 +644,6 @@ private fun TagActionSheet(
 @Composable
 private fun TagActionRow(
     title: String,
-    subtitle: String,
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
@@ -589,16 +672,6 @@ private fun TagActionRow(
                     MaterialTheme.colorScheme.onSurface
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                },
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (enabled) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
                 },
             )
         }
@@ -719,7 +792,7 @@ private fun DetailTopBar(
 private fun DetailContent(
     sourceLabel: String,
     title: String,
-    author: String,
+    authors: List<String>,
     meta: String,
     tags: List<String>,
     description: String,
@@ -731,6 +804,8 @@ private fun DetailContent(
     onAction: () -> Unit,
     onBack: () -> Unit,
     onSearchTag: (String) -> Unit = {},
+    onSearchCreator: (String, String) -> Unit = { _, _ -> },
+    chineseTeam: List<String> = emptyList(),
     actionEnabled: Boolean = true,
     chapters: List<BikaUnifiedChapter> = emptyList(),
     selectedChapterOrder: Int? = null,
@@ -821,11 +896,21 @@ private fun DetailContent(
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    "作者：$author",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                CreatorLine(
+                    label = "作者",
+                    names = authors,
+                    kind = SEARCH_KIND_AUTHOR,
+                    onSearchCreator = onSearchCreator,
                 )
+                if (chineseTeam.isNotEmpty()) {
+                    Spacer(Modifier.height(2.dp))
+                    CreatorLine(
+                        label = "汉化组",
+                        names = chineseTeam,
+                        kind = SEARCH_KIND_TEAM,
+                        onSearchCreator = onSearchCreator,
+                    )
+                }
                 if (meta.isNotBlank()) {
                     Spacer(Modifier.height(4.dp))
                     Text(

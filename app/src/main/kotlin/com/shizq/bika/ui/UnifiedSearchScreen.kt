@@ -243,6 +243,7 @@ fun UnifiedSearchScreen(
                     onOpenWebSearch = onOpenWebSearch,
                     onRetrySource = viewModel::retrySource,
                     onLoadMore = viewModel::loadMore,
+                    onRemoveChip = viewModel::removeChip,
                 )
             }
         }
@@ -609,6 +610,7 @@ private fun SearchResults(
     onOpenWebSearch: (UnifiedSource, String) -> Unit,
     onRetrySource: (UnifiedSource) -> Unit,
     onLoadMore: (UnifiedSource) -> Unit,
+    onRemoveChip: (String) -> Unit,
 ) {
     val sourceState = stateOf(state, selectedSource)
     val style = styleOf(selectedSource)
@@ -655,7 +657,26 @@ private fun SearchResults(
             sourceState.items.isEmpty() && !sourceState.hasMore -> Box(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp),
             ) {
-                SourceEmptyRow(style)
+                SourceEmptyRow(
+                    style = style,
+                    state = sourceState,
+                    source = selectedSource,
+                    chips = state.chips,
+                    onRemoveChip = onRemoveChip,
+                    onRetry = { onRetrySource(selectedSource) },
+                    onOpenWebSearch = if (selectedSource == UnifiedSource.JM ||
+                        selectedSource == UnifiedSource.PIXIV
+                    ) {
+                        {
+                            onOpenWebSearch(
+                                selectedSource,
+                                state.sourceQueries[selectedSource] ?: state.searchedQuery ?: query,
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                )
             }
             else -> {
                 val shouldLoadMore by remember(gridState) {
@@ -855,18 +876,74 @@ private fun SourceLoadingRow(style: SearchSourceStyle) {
 }
 
 @Composable
-private fun SourceEmptyRow(style: SearchSourceStyle) {
+private fun SourceEmptyRow(
+    style: SearchSourceStyle,
+    state: SourceSearchState,
+    source: UnifiedSource,
+    chips: List<SearchChip>,
+    onRemoveChip: (String) -> Unit,
+    onRetry: () -> Unit,
+    onOpenWebSearch: (() -> Unit)?,
+) {
+    val intent = remember(chips) { SearchIntent(chips) }
+    val removable = remember(chips, source) {
+        intent.filtersFor(source) + intent.excludedFiltersFor(source)
+    }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(4.dp),
         color = MaterialTheme.colorScheme.background,
     ) {
-        Text(
-            "${style.label} 没有找到结果，换个关键词试试。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(14.dp),
-        )
+        Column(modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
+            Text(
+                if (state.scopeExcluded) {
+                    "当前筛选不适用于 ${style.label}"
+                } else {
+                    "${style.label} 没有找到结果"
+                },
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                when {
+                    state.scopeExcluded -> "所选关键词仅在其他来源生效"
+                    state.filteredOutCount > 0 ->
+                        "有 ${state.filteredOutCount} 条原始结果，但被附加条件过滤"
+                    removable.isNotEmpty() -> "附加条件可能过严"
+                    else -> "换个关键词试试"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!state.scopeExcluded && removable.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    removable.forEach { chip ->
+                        TextButton(onClick = { onRemoveChip(chip.key) }) {
+                            Text(
+                                if (chip.excluded) "移除排除 ${chip.display}"
+                                else "移除 ${chip.display}",
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+            if (!state.scopeExcluded) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onRetry) { Text("重试") }
+                    if (onOpenWebSearch != null) {
+                        TextButton(onClick = onOpenWebSearch) { Text("改用网页搜索") }
+                    }
+                }
+            }
+        }
     }
 }
 

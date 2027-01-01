@@ -381,6 +381,22 @@ fun UnifiedRoot(
                     onBack = { offlineTask = null },
                 )
             } else if (detailItem != null) {
+                fun finishSearchTokenAction(handled: Boolean) {
+                    if (handled) {
+                        searchReturnDetail = detailItem
+                        searchReturnTab = selectedTab
+                        searchReturnOverlay = nativeOverlay
+                        nativeDetail = null
+                        nativeOverlay = null
+                        selectedTab = TAB_SEARCH
+                    } else {
+                        Toast.makeText(
+                            context,
+                            "当前搜索无法这样修改，请至少保留一个关键词",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
                 NativeDetailScreen(
                     item = detailItem,
                     onBack = { nativeDetail = null },
@@ -396,20 +412,20 @@ fun UnifiedRoot(
                                 true
                             }
                         }
-                        if (handled) {
-                            searchReturnDetail = detailItem
-                            searchReturnTab = selectedTab
-                            searchReturnOverlay = nativeOverlay
-                            nativeDetail = null
-                            nativeOverlay = null
-                            selectedTab = TAB_SEARCH
-                        } else {
-                            Toast.makeText(
-                                context,
-                                "当前搜索无法这样修改，请至少保留一个关键词",
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                        finishSearchTokenAction(handled)
+                    },
+                    onCreatorAction = { name, kind, action ->
+                        val handled = when (action) {
+                            DetailTagAction.ADD_TO_CURRENT ->
+                                searchViewModel.addCreator(name, kind, detailItem.source)
+                            DetailTagAction.EXCLUDE ->
+                                searchViewModel.excludeCreator(name, kind, detailItem.source)
+                            DetailTagAction.NEW_SEARCH -> {
+                                searchViewModel.submitCreator(name, kind, detailItem.source)
+                                true
+                            }
                         }
+                        finishSearchTokenAction(handled)
                     },
                 )
             } else if (overlay == "history") {

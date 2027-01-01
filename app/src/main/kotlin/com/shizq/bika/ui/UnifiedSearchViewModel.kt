@@ -47,6 +47,8 @@ data class UnifiedSearchItem(
     val description: String? = null,
     /** Set when reopening from local watch history so Bika selects the last chapter. */
     val resumeChapterOrder: Int? = null,
+    /** Bika's translator/team metadata, kept separate from tags. */
+    val chineseTeam: String = "",
 )
 
 data class SourceSearchState(
@@ -66,6 +68,10 @@ data class SourceSearchState(
     val totalKnown: Boolean = true,
     /** Actual source-language query that produced the current page/first result. */
     val appliedQuery: String? = null,
+    /** Raw items fetched before local keyword/field filters removed them. */
+    val filteredOutCount: Int = 0,
+    /** Every selected chip is scoped to other sources, so nothing is queried here. */
+    val scopeExcluded: Boolean = false,
 )
 
 data class UnifiedSearchUiState(
@@ -205,7 +211,16 @@ class UnifiedSearchViewModel @Inject constructor(
 
     /** Open a detail-page tag as a fresh search, defaulting to that source tab. */
     fun submitTag(raw: String, source: UnifiedSource? = null) {
-        val chip = SearchKeywordPlanner.chipForTag(raw) ?: return
+        submitChip(SearchKeywordPlanner.chipForTag(raw), source)
+    }
+
+    /** Open a detail-page creator/translation-team as a fresh search. */
+    fun submitCreator(raw: String, kind: String, source: UnifiedSource? = null) {
+        submitChip(chipForCreator(raw, kind, source), source)
+    }
+
+    private fun submitChip(chip: SearchChip?, source: UnifiedSource?) {
+        if (chip == null) return
         val previousChips = state.chips
         val previousSource = selectedSource
         if (source != null) selectedSource = source
@@ -231,8 +246,16 @@ class UnifiedSearchViewModel @Inject constructor(
      * the detail page open and lets the caller explain why.
      */
     fun addTag(raw: String, source: UnifiedSource? = null): Boolean {
+        return addChip(SearchKeywordPlanner.chipForTag(raw), source)
+    }
+
+    fun addCreator(raw: String, kind: String, source: UnifiedSource? = null): Boolean {
+        return addChip(chipForCreator(raw, kind, source), source)
+    }
+
+    private fun addChip(chip: SearchChip?, source: UnifiedSource?): Boolean {
         if (state.chips.none { !it.excluded }) return false
-        val chip = SearchKeywordPlanner.chipForTag(raw) ?: return false
+        if (chip == null) return false
         val included = chip.withExcluded(false)
         val existing = state.chips.firstOrNull { sameTerm(it, chip) }
         val previousChips = state.chips
@@ -259,8 +282,16 @@ class UnifiedSearchViewModel @Inject constructor(
 
     /** Exclude a detail tag from the current search, keeping at least one include chip. */
     fun excludeTag(raw: String, source: UnifiedSource? = null): Boolean {
+        return excludeChip(SearchKeywordPlanner.chipForTag(raw), source)
+    }
+
+    fun excludeCreator(raw: String, kind: String, source: UnifiedSource? = null): Boolean {
+        return excludeChip(chipForCreator(raw, kind, source), source)
+    }
+
+    private fun excludeChip(chip: SearchChip?, source: UnifiedSource?): Boolean {
         if (state.chips.none { !it.excluded }) return false
-        val chip = SearchKeywordPlanner.chipForTag(raw) ?: return false
+        if (chip == null) return false
         val existing = state.chips.firstOrNull { sameTerm(it, chip) }
         val previousChips = state.chips
         val previousSource = selectedSource
@@ -274,7 +305,7 @@ class UnifiedSearchViewModel @Inject constructor(
         if (next.none { !it.excluded }) return false
         pendingUndo = SearchUndo(
             id = ++undoSequence,
-            message = "已排除标签：${chip.display}",
+            message = "已排除：${chip.display}",
             previousChips = previousChips,
             previousSource = previousSource,
         )
@@ -298,7 +329,19 @@ class UnifiedSearchViewModel @Inject constructor(
 
     private fun sameTerm(a: SearchChip, b: SearchChip): Boolean =
         a.kind == b.kind &&
+            a.field == b.field &&
+            a.sourceScope == b.sourceScope &&
             SearchKeywordPlanner.normalize(a.display) == SearchKeywordPlanner.normalize(b.display)
+
+    private fun chipForCreator(
+        raw: String,
+        kind: String,
+        source: UnifiedSource?,
+    ): SearchChip? = when (kind) {
+        SEARCH_KIND_AUTHOR -> SearchKeywordPlanner.chipForAuthor(raw, source)
+        SEARCH_KIND_TEAM -> SearchKeywordPlanner.chipForTeam(raw, source)
+        else -> null
+    }
 
     fun clearHistory() {
         UnifiedRouting.clearSearchHistory()
@@ -543,6 +586,9 @@ class UnifiedSearchViewModel @Inject constructor(
      */
     private suspend fun fetchFirstPage(source: UnifiedSource, intent: SearchIntent): SourceSearchState {
         val variants = intent.variantsFor(source)
+        if (variants.isEmpty()) {
+            return SourceSearchState(loading = false, scopeExcluded = true, totalKnown = false)
+        }
         var lastEmpty: SourceSearchState? = null
         var lastError: Exception? = null
         for ((index, variant) in variants.withIndex()) {
@@ -575,10 +621,10 @@ class UnifiedSearchViewModel @Inject constructor(
         startPage: Int,
         intent: SearchIntent,
     ): SourceSearchState {
-        val includeTagQueries = intent.tagFilters
+        val includeTagQueries = intent.tagFiltersFor(source)
             .map { it.plan.primaryFor(UnifiedSource.JM) }
             .distinct()
-        val excludeTagQueries = intent.excludeTagFilters
+        val excludeTagQueries = intent.excludeTagFiltersFor(source)
             .map { it.plan.primaryFor(UnifiedSource.JM) }
             .distinct()
         val tagIdMap = if (source == UnifiedSource.JM &&
@@ -609,8 +655,10 @@ class UnifiedSearchViewModel @Inject constructor(
         var merged: SourceSearchState? = null
         var page = startPage
         var pagesLoaded = 0
+        var rawItemsSeen = 0
         while (pagesLoaded < FILTER_AUTO_PAGES) {
             val raw = fetchPage(source, query, page).copy(appliedQuery = query)
+            rawItemsSeen += raw.items.size
             val filtered = raw.copy(
                 items = raw.items.filter { item ->
                     intent.matches(item, source) &&
@@ -642,6 +690,7 @@ class UnifiedSearchViewModel @Inject constructor(
             total = result.items.size,
             totalKnown = false,
             appliedQuery = query,
+            filteredOutCount = rawItemsSeen,
             loading = false,
             loadingMore = false,
             error = null,
@@ -720,6 +769,7 @@ class UnifiedSearchViewModel @Inject constructor(
                     coverUrl = comic.image.originalImageUrl.takeIf { it.isNotBlank() && !it.endsWith("static/") },
                     category = comic.categories.firstOrNull(),
                     tags = comic.tags,
+                    chineseTeam = comic.chineseTeam,
                 )
             },
             total = comics.total,

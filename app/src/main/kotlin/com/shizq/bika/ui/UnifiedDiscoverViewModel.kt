@@ -634,6 +634,7 @@ class UnifiedDiscoverViewModel @Inject constructor(
                     .takeIf { it.isNotBlank() && !it.endsWith("static/") },
                 category = comic.categories.firstOrNull(),
                 tags = comic.tags.take(16),
+                chineseTeam = comic.chineseTeam,
             )
         }
 

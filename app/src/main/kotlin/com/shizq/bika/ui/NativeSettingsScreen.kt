@@ -410,7 +410,7 @@ fun NativeSettingsCenter(
                     SettingsSection("来源")
                     SettingsActionCard(
                         title = "来源设置",
-                        subtitle = "哔咔 BIKA、JMComic3、Pixiv Viewer 三个同级来源\n各自账号、列表与网页设置只影响对应来源",
+                        subtitle = "哔咔 BIKA、JMComic3、Pixiv Viewer",
                         badge = "仅来源",
                         badgeColor = Color(0xFFE9548A),
                         onClick = { onCategoryChange(SettingsCategory.SOURCES) },
@@ -573,7 +573,7 @@ fun NativeSettingsCenter(
                 }
 
                 SettingsCategory.SOURCES -> {
-                    SettingsSection("三个同级来源", "互不影响")
+                    SettingsSection("来源")
                     SourceSettingsCard(
                         title = "哔咔 BIKA",
                         badge = "BIKA",
@@ -627,12 +627,6 @@ fun NativeSettingsCenter(
                             onClick = onOpenPixivSettings,
                         )
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "来源专属设置只影响对应来源，不会改动另外两个来源的偏好。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
 
                 SettingsCategory.ABOUT_UPDATE -> {
@@ -1125,12 +1119,7 @@ fun NativeRoutingCenter(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
         ) {
-            SettingsSection("三个同级来源", "各来源独立选择")
-            Text(
-                "哔咔 BIKA、JMComic3、Pixiv Viewer 使用同一套来源卡片：当前线路、测速和候选项都在各自卡片内。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            SettingsSection("三个来源")
             Spacer(Modifier.height(10.dp))
 
             val bikaLineNames = mapOf(

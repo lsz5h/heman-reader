@@ -61,21 +61,6 @@ private fun discoverStyle(source: UnifiedSource): DiscoverSourceStyle = when (so
     UnifiedSource.PIXIV -> DiscoverSourceStyle("Pixiv Viewer", R.drawable.ic_source_pixiv, DiscoverPixivAccent)
 }
 
-private fun discoverHint(source: UnifiedSource, section: DiscoverSection): String = when (source) {
-    UnifiedSource.BIKA -> when (section) {
-        DiscoverSection.RANKING -> "日榜 · 周榜 · 月榜"
-        DiscoverSection.CHANNELS -> "推荐、最近更新、随机与 Bika 频道"
-    }
-    UnifiedSource.JM -> when (section) {
-        DiscoverSection.RANKING -> "周排行 · 月排行 · 总排行"
-        DiscoverSection.CHANNELS -> "分类与热门标签"
-    }
-    UnifiedSource.PIXIV -> when (section) {
-        DiscoverSection.RANKING -> "日榜 · 周榜 · 月榜 · 男性向"
-        DiscoverSection.CHANNELS -> "热门标签"
-    }
-}
-
 /**
  * App-level discovery destination. All three sources use the same source tabs,
  * ranking / channel switch and result grid; source-specific data stays behind
@@ -111,12 +96,6 @@ fun UnifiedDiscoverScreen(
             selectedSection = state.section,
             accent = style.accent,
             onSelect = viewModel::selectSection,
-        )
-        Text(
-            discoverHint(state.source, state.section),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 3.dp),
         )
         Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
             when {
@@ -161,11 +140,6 @@ private fun DiscoverHeader() {
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground,
-        )
-        Text(
-            "三源统一 · 榜单与频道",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -482,7 +456,7 @@ private fun DiscoverLoginPrompt(onOpenBikaLogin: () -> Unit) {
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                "Bika 的日/周/月榜、推荐和频道内容需要账号登录；JM 与 Pixiv 不受影响。",
+                "JM、Pixiv 无需登录",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

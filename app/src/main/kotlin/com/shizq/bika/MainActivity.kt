@@ -10,11 +10,17 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -32,6 +38,7 @@ import com.shizq.bika.core.datastore.UserPreferencesDataSource
 import com.shizq.bika.core.message.MessageSource
 import com.shizq.bika.core.ui.composition.LocalWindow
 import com.shizq.bika.ui.SanyuanseTheme
+import com.shizq.bika.ui.SanyuanseLaunchScreen
 import com.shizq.bika.ui.UnifiedRouting
 import com.shizq.bika.ui.UnifiedRoot
 import com.shizq.bika.ui.UnifiedCachePolicy
@@ -47,6 +54,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 private val logger = KotlinLogging.logger("MainActivity")
 
@@ -169,12 +177,17 @@ class MainActivity : ComponentActivity() {
                     darkTheme = themeSettings.darkTheme,
                     accentArgb = UnifiedRouting.accentArgb,
                 ) {
-                    when (val state = uiState) {
-                        is Loading -> {
-                            Box(modifier = Modifier.fillMaxSize())
+                    val state = uiState
+                    val loaded = state is Success
+                    var launchOverlayVisible by rememberSaveable { mutableStateOf(true) }
+                    LaunchedEffect(loaded) {
+                        if (loaded) {
+                            delay(380)
+                            launchOverlayVisible = false
                         }
-
-                        is Success -> {
+                    }
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        if (state is Success) {
                             val appState = rememberAppState(messageSource)
                             val userData by userPreferencesDataSource.userData.collectAsStateWithLifecycle(
                                 null
@@ -188,6 +201,12 @@ class MainActivity : ComponentActivity() {
                                 usePredictiveBack = usePredictiveBack,
                                 isDarkTheme = themeSettings.darkTheme,
                             )
+                        }
+                        AnimatedVisibility(
+                            visible = !loaded || launchOverlayVisible,
+                            exit = fadeOut(tween(220)),
+                        ) {
+                            SanyuanseLaunchScreen()
                         }
                     }
                 }

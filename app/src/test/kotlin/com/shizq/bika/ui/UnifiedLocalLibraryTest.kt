@@ -165,4 +165,46 @@ class UnifiedLocalLibraryTest {
         assertEquals("フルカラー", decoded.chips[2].plan.primaryFor(UnifiedSource.PIXIV))
         assertEquals(setOf("全彩", "フルカラー"), decoded.chips[2].plan.matchKeys)
     }
+
+    @Test
+    fun savedSearchRoundTripKeepsStructuredCreatorAndLanguageScope() {
+        val work = SearchKeywordPlanner.chipForQuery("蔚蓝档案")
+        val language = SearchKeywordPlanner.chipForQuery("中文")
+        val author = SearchKeywordPlanner.chipForAuthor("画师甲", UnifiedSource.BIKA)
+        val team = SearchKeywordPlanner.chipForTeam("星塔旅人汉化组", UnifiedSource.BIKA)
+        assertTrue(listOf(work, language, author, team).all { it != null })
+        val chips = listOfNotNull(work, language, author, team)
+        val decoded = decodeSavedSearches(
+            encodeSavedSearches(
+                listOf(
+                    SavedSearch(
+                        id = "structured",
+                        name = "作者与语言",
+                        chips = chips,
+                        createdAt = 100L,
+                    ),
+                ),
+            ),
+        ).single()
+
+        assertEquals(chips.map { it.key }, decoded.chips.map { it.key })
+        assertEquals(chips.map { it.field }, decoded.chips.map { it.field })
+        assertEquals(chips.map { it.sourceScope }, decoded.chips.map { it.sourceScope })
+    }
+
+    @Test
+    fun legacySavedChineseTagIsUpgradedToScopedLanguageChip() {
+        val legacy = """[{"id":"old","name":"旧搜索","createdAt":1,"chips":[{""" +
+            """"display":"中文文字","kind":"tag","excluded":false,""" +
+            """"canonicalQuery":"中文文字","queries":{"BIKA":["中文文字","汉字"]},""" +
+            """"matchKeys":["中文文字"]}]}]"""
+        val decoded = decodeSavedSearches(legacy).single()
+        val chip = decoded.chips.single()
+        assertEquals("中文", chip.display)
+        assertEquals(SEARCH_KIND_LANGUAGE, chip.kind)
+        assertEquals(SEARCH_FIELD_LANGUAGE, chip.field)
+        assertEquals(setOf(UnifiedSource.BIKA, UnifiedSource.JM), chip.sourceScope)
+        assertEquals(listOf("中文"), chip.plan.queriesFor(UnifiedSource.BIKA))
+        assertFalse(SearchIntent(listOf(chip)).appliesTo(UnifiedSource.PIXIV))
+    }
 }

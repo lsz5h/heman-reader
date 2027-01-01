@@ -316,4 +316,28 @@ class SearchKeywordPlannerTest {
         assertTrue(tag.key.contains(":tag:"))
     }
 
+    @Test
+    fun unscopedSemanticPresetKeepsLocalizedDictionaryQueries() {
+        val fullColor = SearchKeywordPlanner.chipForQuery("全彩")
+        assertNotNull(fullColor)
+        assertEquals(SEARCH_KIND_SEMANTIC, fullColor.kind)
+        assertEquals("全彩", fullColor.display)
+        assertEquals("フルカラー", fullColor.plan.primaryFor(UnifiedSource.PIXIV))
+        assertEquals("全彩", fullColor.plan.primaryFor(UnifiedSource.BIKA))
+        val pixivIntent = SearchIntent(listOf(fullColor))
+        assertTrue(pixivIntent.usesClientFilter(UnifiedSource.PIXIV))
+        assertTrue(
+            pixivIntent.matches(
+                UnifiedSearchItem(
+                    source = UnifiedSource.PIXIV,
+                    id = "pixiv-1",
+                    title = "イラスト",
+                    author = "作者",
+                    tags = listOf("フルカラー"),
+                ),
+                UnifiedSource.PIXIV,
+            ),
+        )
+    }
+
 }

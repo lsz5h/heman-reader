@@ -36,6 +36,16 @@ internal fun encodeSavedSearches(searches: List<SavedSearch>): String {
                 .put("display", chip.display)
                 .put("kind", chip.kind ?: JSONObject.NULL)
                 .put("excluded", chip.excluded)
+                .put("field", chip.field ?: JSONObject.NULL)
+                .put(
+                    "sourceScope",
+                    JSONArray(
+                        chip.sourceScope
+                            ?.sortedBy { it.ordinal }
+                            ?.map { it.name }
+                            ?: emptyList<String>(),
+                    ),
+                )
                 .put("canonicalQuery", chip.plan.canonicalQuery)
                 .put("queries", encodeSearchQueries(chip.plan))
                 .put("matchKeys", JSONArray(chip.plan.matchKeys.toList()))
@@ -66,6 +76,21 @@ internal fun decodeSavedSearches(raw: String?): List<SavedSearch> {
                     null
                 }
                 val excluded = chipObj.optBoolean("excluded", false)
+                val field = if (chipObj.has("field") && !chipObj.isNull("field")) {
+                    chipObj.optString("field").trim().takeIf { it.isNotBlank() }
+                } else {
+                    null
+                }
+                val scopeArray = chipObj.optJSONArray("sourceScope")
+                val sourceScope = if (scopeArray == null || scopeArray.length() == 0) {
+                    null
+                } else {
+                    (0 until scopeArray.length()).mapNotNull { s ->
+                        runCatching {
+                            UnifiedSource.valueOf(scopeArray.optString(s))
+                        }.getOrNull()
+                    }.toSet().takeIf { it.isNotEmpty() }
+                }
                 val canonical = chipObj.optString("canonicalQuery").trim()
                     .takeIf { it.isNotBlank() } ?: display
                 val queriesObj = chipObj.optJSONObject("queries")
@@ -92,12 +117,28 @@ internal fun decodeSavedSearches(raw: String?): List<SavedSearch> {
                     kind = kind,
                     matchKeys = matchKeys,
                 )
-                chips += SearchChip(
-                    key = SearchKeywordPlanner.chipKey(display, kind, excluded),
+                // Older saved searches predate semantic/field chips. "中文" was
+                // stored as the dictionary tag 中文文字, so re-plan known
+                // semantic labels instead of preserving the stale tag queries.
+                val semantic = if (field == null) {
+                    SearchKeywordPlanner.scopedSemanticChipFor(display, excluded)
+                } else {
+                    null
+                }
+                chips += semantic ?: SearchChip(
+                    key = SearchKeywordPlanner.chipKey(
+                        display = display,
+                        kind = kind,
+                        excluded = excluded,
+                        field = field,
+                        sourceScope = sourceScope,
+                    ),
                     display = display,
                     kind = kind,
                     plan = plan,
                     excluded = excluded,
+                    field = field,
+                    sourceScope = sourceScope,
                 )
             }
             if (chips.none { !it.excluded }) continue

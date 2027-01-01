@@ -13,6 +13,15 @@ import java.text.Normalizer
 import java.util.Locale
 import kotlin.math.abs
 
+internal const val SEARCH_KIND_AUTHOR = "author"
+internal const val SEARCH_KIND_TEAM = "team"
+internal const val SEARCH_KIND_LANGUAGE = "language"
+internal const val SEARCH_KIND_SEMANTIC = "semantic"
+internal const val SEARCH_FIELD_AUTHOR = "author"
+internal const val SEARCH_FIELD_TEAM = "team"
+internal const val SEARCH_FIELD_LANGUAGE = "language"
+internal const val SEARCH_FIELD_TEXT = "text"
+
 /**
  * One user intent resolved into source-specific query variants.
  * The first variant is the primary query; later variants are only tried when
@@ -48,6 +57,10 @@ data class SearchChip(
     val kind: String? = null,
     val plan: SearchQueryPlan,
     val excluded: Boolean = false,
+    /** Optional field restriction: author, team or full text metadata. */
+    val field: String? = null,
+    /** Null means all sources; otherwise this filter only applies to these sources. */
+    val sourceScope: Set<UnifiedSource>? = null,
 )
 
 /** Action chosen from a detail-page tag's bottom sheet. */
@@ -55,7 +68,7 @@ enum class DetailTagAction { ADD_TO_CURRENT, EXCLUDE, NEW_SEARCH }
 
 /** Return the same chip in include/exclude mode with a stable, distinct key. */
 fun SearchChip.withExcluded(excluded: Boolean): SearchChip = copy(
-    key = SearchKeywordPlanner.chipKey(display, kind, excluded),
+    key = SearchKeywordPlanner.chipKey(display, kind, excluded, field, sourceScope),
     excluded = excluded,
 )
 
@@ -78,49 +91,121 @@ data class SearchIntent(val chips: List<SearchChip>) {
     val tagFilters: List<SearchChip> = filters.filter { it.kind == "tag" }
     val excludeTagFilters: List<SearchChip> = excludedChips.filter { it.kind == "tag" }
     val isValid: Boolean get() = includedChips.isNotEmpty()
-    val usesClientFilter: Boolean get() = filters.isNotEmpty() || excludedChips.isNotEmpty()
 
-    fun serverQueryFor(source: UnifiedSource): String = when (source) {
-        UnifiedSource.PIXIV -> (listOf(main) + filters).joinToString(" ") {
-            it.plan.primaryFor(source)
-        }
-        else -> main.plan.primaryFor(source)
+    fun filtersFor(source: UnifiedSource): List<SearchChip> =
+        filters.filter { it.appliesTo(source) }
+
+    fun excludedFiltersFor(source: UnifiedSource): List<SearchChip> =
+        excludedChips.filter { it.appliesTo(source) }
+
+    fun tagFiltersFor(source: UnifiedSource): List<SearchChip> =
+        filtersFor(source).filter { it.kind == "tag" }
+
+    fun excludeTagFiltersFor(source: UnifiedSource): List<SearchChip> =
+        excludedFiltersFor(source).filter { it.kind == "tag" }
+
+    private fun activeChipsFor(source: UnifiedSource): List<SearchChip> =
+        includedChips.filter { it.appliesTo(source) }
+
+    /**
+     * A chip scoped to Bika/JM cannot act as Pixiv's base query. Use the first
+     * applicable base chip, or the first applicable filter if there is no base.
+     */
+    private fun activeMainFor(source: UnifiedSource): SearchChip? {
+        val active = activeChipsFor(source)
+        return active.firstOrNull { isBaseKind(it.kind) } ?: active.firstOrNull()
     }
 
-    fun variantsFor(source: UnifiedSource): List<String> = when {
-        source == UnifiedSource.PIXIV && filters.isNotEmpty() -> listOf(serverQueryFor(source))
-        includedChips.size == 1 -> main.plan.queriesFor(source)
-        source == UnifiedSource.PIXIV -> listOf(serverQueryFor(source))
-        else -> main.plan.queriesFor(source)
+    fun appliesTo(source: UnifiedSource): Boolean = activeChipsFor(source).isNotEmpty()
+
+    fun serverQueryFor(source: UnifiedSource): String {
+        val activeMain = activeMainFor(source) ?: return ""
+        return when (source) {
+            UnifiedSource.PIXIV -> {
+                val extras = activeChipsFor(source).filter {
+                    it.key != activeMain.key && it.field == null
+                }
+                (listOf(activeMain) + extras).joinToString(" ") { it.plan.primaryFor(source) }
+            }
+            else -> activeMain.plan.primaryFor(source)
+        }
     }
 
-    fun usesClientFilter(source: UnifiedSource): Boolean =
-        when (source) {
-            // Included Pixiv filters (except the main chip) are sent to the
-            // API as additional words; exclusions are always local.
-            UnifiedSource.PIXIV -> excludedChips.isNotEmpty()
-            else -> usesClientFilter
+    fun variantsFor(source: UnifiedSource): List<String> {
+        val active = activeChipsFor(source)
+        if (active.isEmpty()) return emptyList()
+        val activeMain = activeMainFor(source) ?: return emptyList()
+        return when {
+            source == UnifiedSource.PIXIV && active.any { it.key != activeMain.key && it.field == null } ->
+                listOf(serverQueryFor(source))
+            active.size == 1 -> activeMain.plan.queriesFor(source)
+            source == UnifiedSource.PIXIV -> listOf(serverQueryFor(source))
+            else -> activeMain.plan.queriesFor(source)
         }
+    }
+
+    fun usesClientFilter(source: UnifiedSource): Boolean = when (source) {
+        // Ordinary Pixiv tag filters are sent to the API as additional words.
+        // Structured field filters and exclusions stay local. Source-scoped
+        // chips that do not belong to this source are ignored completely.
+        UnifiedSource.PIXIV -> {
+            excludedFiltersFor(source).isNotEmpty() ||
+                activeChipsFor(source).any { it.field != null }
+        }
+        else -> {
+            val activeMain = activeMainFor(source)
+            filtersFor(source).isNotEmpty() || excludedFiltersFor(source).isNotEmpty() ||
+                (activeMain?.field != null && activeMain.appliesTo(source))
+        }
+    }
 
     private fun metadataIncludedFiltersFor(source: UnifiedSource): List<SearchChip> = when (source) {
         // JM search payloads do not contain tags; tag chips are verified by
         // intersecting a separate tag result set in the ViewModel.
-        UnifiedSource.JM -> filters.filterNot { it.kind == "tag" }
-        else -> filters
+        UnifiedSource.JM -> localIncludedFor(source).filterNot { it.kind == "tag" }
+        else -> localIncludedFor(source)
     }
 
     private fun metadataExcludedFiltersFor(source: UnifiedSource): List<SearchChip> = when (source) {
         // JM tag exclusions are verified by subtracting the tag's result IDs.
-        UnifiedSource.JM -> excludedChips.filterNot { it.kind == "tag" }
-        else -> excludedChips
+        UnifiedSource.JM -> excludedFiltersFor(source).filterNot { it.kind == "tag" }
+        else -> excludedFiltersFor(source)
     }
 
     fun matches(item: UnifiedSearchItem, source: UnifiedSource): Boolean {
         if (!usesClientFilter(source)) return true
-        val text = item.searchableText()
-        if (!metadataIncludedFiltersFor(source).all { it.plan.matchesText(text) }) return false
-        return metadataExcludedFiltersFor(source).none { it.plan.matchesText(text) }
+        if (!metadataIncludedFiltersFor(source).all { it.matchesItem(item) }) return false
+        return metadataExcludedFiltersFor(source).none { it.matchesItem(item) }
     }
+
+    /**
+     * Additional chips plus a structured base chip. A lone 中文/author/team
+     * chip is the server's main query, but it is still verified locally because
+     * Bika/JM search is fuzzy and returns unrelated metadata for those words.
+     */
+    private fun localIncludedFor(source: UnifiedSource): List<SearchChip> {
+        val extra = filtersFor(source)
+        val activeMain = activeMainFor(source)
+        return if (activeMain != null && activeMain.field != null &&
+            extra.none { it.key == activeMain.key }
+        ) {
+            extra + activeMain
+        } else {
+            extra
+        }
+    }
+}
+
+private fun SearchChip.appliesTo(source: UnifiedSource): Boolean =
+    sourceScope == null || source in sourceScope
+
+private fun SearchChip.matchesItem(item: UnifiedSearchItem): Boolean {
+    val text = when (field) {
+        SEARCH_FIELD_AUTHOR -> item.author
+        SEARCH_FIELD_TEAM -> item.chineseTeam
+        else -> item.searchableText()
+    }
+    return plan.matchesText(text)
 }
 
 private fun isBaseKind(kind: String?): Boolean = when (kind?.lowercase(Locale.ROOT)) {
@@ -136,6 +221,8 @@ fun UnifiedSearchItem.searchableText(): String = buildString {
     append(category.orEmpty())
     append('\n')
     append(tags.joinToString("\n"))
+    append('\n')
+    append(chineseTeam)
     append('\n')
     append(description.orEmpty())
 }
@@ -168,6 +255,53 @@ object SearchKeywordPlanner {
     private const val LOG_TAG = "SearchKeywordPlanner"
     private val whitespace = Regex("\\s+")
     private val wordSplit = Regex("[^\\p{L}\\p{N}]+")
+    private val creatorSeparator = Regex("[、,，/／;；|｜\\n]+")
+
+    private data class SemanticPreset(
+        val kind: String,
+        val field: String,
+        val display: String,
+        val aliases: List<String>,
+        val sources: Set<UnifiedSource>? = null,
+    )
+
+    private val semanticPresets = listOf(
+        SemanticPreset(
+            kind = SEARCH_KIND_LANGUAGE,
+            field = SEARCH_FIELD_LANGUAGE,
+            display = "中文",
+            aliases = listOf(
+                "中文", "中文版", "中文翻译", "中文翻譯", "中译", "中譯",
+                "中文文字", "中国翻译", "中國翻譯", "中国翻訳", "汉化", "漢化", "汉化组", "漢化組",
+                "chinese", "translated", "translation",
+            ),
+            sources = setOf(UnifiedSource.BIKA, UnifiedSource.JM),
+        ),
+        SemanticPreset(
+            kind = SEARCH_KIND_SEMANTIC,
+            field = SEARCH_FIELD_TEXT,
+            display = "无码",
+            aliases = listOf("无码", "無碼", "无修正", "無修正", "无码版", "無碼版", "步兵", "uncensored"),
+        ),
+        SemanticPreset(
+            kind = SEARCH_KIND_SEMANTIC,
+            field = SEARCH_FIELD_TEXT,
+            display = "全彩",
+            aliases = listOf("全彩", "全彩色", "彩色版", "full color", "fullcolor"),
+        ),
+        SemanticPreset(
+            kind = SEARCH_KIND_SEMANTIC,
+            field = SEARCH_FIELD_TEXT,
+            display = "长篇",
+            aliases = listOf("长篇", "長篇"),
+        ),
+        SemanticPreset(
+            kind = SEARCH_KIND_SEMANTIC,
+            field = SEARCH_FIELD_TEXT,
+            display = "短篇",
+            aliases = listOf("短篇"),
+        ),
+    )
 
     private data class AliasEntry(
         val id: String,
@@ -375,19 +509,81 @@ object SearchKeywordPlanner {
     fun planById(id: String): SearchQueryPlan? = byId[id]?.toPlan()
 
     /** Stable key for a chip; include and exclude entries never collide. */
-    fun chipKey(display: String, kind: String?, excluded: Boolean): String =
-        "q:${kind ?: "raw"}:${normalize(display)}:${if (excluded) "not" else "in"}"
+    fun chipKey(
+        display: String,
+        kind: String?,
+        excluded: Boolean,
+        field: String? = null,
+        sourceScope: Set<UnifiedSource>? = null,
+    ): String {
+        val scope = sourceScope
+            ?.sortedBy { it.ordinal }
+            ?.joinToString(",") { it.name }
+            ?: "all"
+        val fieldKey = field ?: "-"
+        return "q:${kind ?: "raw"}:${normalize(display)}:$fieldKey:$scope:${if (excluded) "not" else "in"}"
+    }
+
+    private fun semanticPresetFor(raw: String): SemanticPreset? {
+        val key = normalize(raw)
+        if (key.isEmpty()) return null
+        return semanticPresets.firstOrNull { preset ->
+            preset.aliases.any { normalize(it) == key }
+        }
+    }
+
+    /**
+     * Re-plan only source-scoped aliases (currently the Chinese-language
+     * wording). Unscoped semantic tags such as 全彩 keep their dictionary
+     * queries, so saved tag chips must stay as they are.
+     */
+    internal fun scopedSemanticChipFor(raw: String, excluded: Boolean = false): SearchChip? =
+        semanticPresetFor(raw)?.takeIf { it.sources != null }?.let { chipForQuery(raw, excluded) }
 
     /** Build a removable keyword chip from free text (used by Enter and detail tags). */
     fun chipForQuery(raw: String, excluded: Boolean = false): SearchChip? {
         val plan = plan(raw)
         if (plan.canonicalQuery.isEmpty()) return null
+        val semantic = semanticPresetFor(raw)
+        val finalKind = semantic?.kind ?: plan.kind
+        val finalPlan = if (semantic == null) {
+            plan
+        } else {
+            // Semantic aliases own their whole query plan. Without this an
+            // English alias such as "chinese" can resolve to a dictionary tag
+            // ("中文文字") and send unrelated tag queries to the sources.
+            SearchQueryPlan(
+                canonicalQuery = semantic.display,
+                sourceQueries = if (semantic.sources != null) {
+                    // Scoped presets (language) only exist on Bika/JM and use
+                    // the canonical label as their server query.
+                    semantic.sources.associateWith { listOf(semantic.display) }
+                } else {
+                    // Unscoped tag presets keep localized dictionary queries
+                    // (for example 全彩 -> フルカラー on Pixiv).
+                    plan.sourceQueries
+                },
+                kind = finalKind,
+                matchKeys = (
+                    plan.matchKeys +
+                        semantic.aliases.map(::normalize).filter { it.isNotEmpty() }
+                    ).toSet(),
+            )
+        }
         return SearchChip(
-            key = chipKey(plan.canonicalQuery, plan.kind, excluded),
-            display = plan.canonicalQuery,
-            kind = plan.kind,
-            plan = plan,
+            key = chipKey(
+                display = finalPlan.canonicalQuery,
+                kind = finalKind,
+                excluded = excluded,
+                field = semantic?.field,
+                sourceScope = semantic?.sources,
+            ),
+            display = finalPlan.canonicalQuery,
+            kind = finalKind,
+            plan = finalPlan,
             excluded = excluded,
+            field = semantic?.field,
+            sourceScope = semantic?.sources,
         )
     }
 
@@ -409,10 +605,60 @@ object SearchKeywordPlanner {
      * but the kind drives JM tag-intersection and the chip label.
      */
     fun chipForTag(raw: String, excluded: Boolean = false): SearchChip? {
-        val base = chipForQuery(raw, excluded) ?: return null
-        return base.copy(
-            key = chipKey(base.display, "tag", excluded),
+        val basePlan = plan(raw)
+        if (basePlan.canonicalQuery.isEmpty()) return null
+        return SearchChip(
+            key = chipKey(basePlan.canonicalQuery, "tag", excluded),
+            display = basePlan.canonicalQuery,
             kind = "tag",
+            plan = basePlan.copy(kind = "tag"),
+            excluded = excluded,
+        )
+    }
+
+    fun chipForAuthor(
+        raw: String,
+        source: UnifiedSource?,
+        excluded: Boolean = false,
+    ): SearchChip? = chipForCreator(raw, SEARCH_KIND_AUTHOR, source, excluded)
+
+    fun chipForTeam(
+        raw: String,
+        source: UnifiedSource? = UnifiedSource.BIKA,
+        excluded: Boolean = false,
+    ): SearchChip? = chipForCreator(raw, SEARCH_KIND_TEAM, source ?: UnifiedSource.BIKA, excluded)
+
+    private fun chipForCreator(
+        raw: String,
+        kind: String,
+        source: UnifiedSource?,
+        excluded: Boolean,
+    ): SearchChip? {
+        val clean = cleanDisplay(raw)
+        if (clean.isEmpty()) return null
+        val field = when (kind) {
+            SEARCH_KIND_AUTHOR -> SEARCH_FIELD_AUTHOR
+            SEARCH_KIND_TEAM -> SEARCH_FIELD_TEAM
+            else -> return null
+        }
+        val scope = when {
+            kind == SEARCH_KIND_TEAM -> setOf(source ?: UnifiedSource.BIKA)
+            source != null -> setOf(source)
+            else -> null
+        }
+        val plan = SearchQueryPlan(
+            canonicalQuery = clean,
+            kind = kind,
+            matchKeys = setOf(normalize(clean)),
+        )
+        return SearchChip(
+            key = chipKey(clean, kind, excluded, field, scope),
+            display = clean,
+            kind = kind,
+            plan = plan,
+            excluded = excluded,
+            field = field,
+            sourceScope = scope,
         )
     }
 
@@ -493,8 +739,11 @@ object SearchKeywordPlanner {
         "anime", "manga" -> "作品"
         "character" -> "角色"
         "tag" -> "标签"
+        SEARCH_KIND_SEMANTIC -> "标签"
+        SEARCH_KIND_AUTHOR -> "作者"
+        SEARCH_KIND_TEAM -> "汉化组"
+        SEARCH_KIND_LANGUAGE -> "语言"
         "game" -> "游戏"
-        "author" -> "作者"
         else -> "候选"
     }
 
@@ -508,6 +757,12 @@ object SearchKeywordPlanner {
         val c = ch.code
         c in 0x3040..0x30FF || c in 0x3400..0x9FFF || c in 0xAC00..0xD7AF || c in 0xF900..0xFAFF
     }
+
+    internal fun splitCreators(raw: String): List<String> =
+        raw.split(creatorSeparator)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
 }
 
 internal fun fuzzyThresholdForLength(length: Int): Int = when {

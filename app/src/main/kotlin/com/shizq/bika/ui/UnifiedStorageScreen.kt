@@ -481,14 +481,6 @@ fun UnifiedStorageScreen(
                     )
                 }
             }
-            item("storage-footnote") {
-                Text(
-                    "这里只管理图片缓存和离线下载文件，不会影响收藏、观看历史或账号。Bika 原生下载与统一下载分别保留各自的任务，方便离线阅读。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                )
-            }
         }
     }
 
@@ -667,7 +659,7 @@ private fun StorageCacheCard(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    "清理后不影响收藏和离线下载，下次看图会重新缓存。",
+                    "不影响收藏和离线下载",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

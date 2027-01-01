@@ -26,6 +26,7 @@ Status reflects the `v0.13.0-beta.1` source snapshot. Items are ordered by user 
 - [ ] Pixiv novels (detail + native reader), or a clear source-page fallback.
 - [x] **Segmented search loading (v0.11):** Bika / JMComic3 / Pixiv server pages append independently with auto-load near the grid end and a manual 「加载更多」 fallback; de-duplicated cards stay on screen on a later-page error.
 - [x] **Canonical search prompts + per-source language mapping (v0.11.2):** unified Chinese chips map to Bika/JM Chinese titles and Pixiv Japanese tags; unknown words pass through; history aliases normalize; pagination keeps the applied variant.
+- [x] **Source-scoped semantic filters, creator chips and empty-result recovery (local dev):** language chips (中文/汉化/chinese etc.) apply only to Bika/JM and match the translation-team field; detail-page authors and translation teams become structured `author`/`team` chips scoped to their source; semantic tag aliases (无码/无修正, 全彩, 长篇/短篇) keep localized dictionary queries; structured filters are verified locally even as the base chip; sources where no chip applies show a scoped-out state instead of querying; zero results list removable filters, filtered raw counts and retry; saved searches persist and upgrade these chips. Reader/loading source labels and the `chineseTeam` model mapping are unified as part of the same batch.
 - [x] **Scalable multilingual dictionary + type-ahead candidate chooser (v0.12.0+):** 867-entry curated base plus 2750-entry Danbooru-derived extension; input suggestions, ambiguity handling and `planById` candidate selection.
 - [x] **Tag actions, exclusions and saved searches (first version):** detail tag sheet (add/exclude/new search), excluded chips, undo snackbar, local saved searches with source query plans.
 - [ ] Dictionary online update channel + user-local alias editor/import; optional opt-in long-tail resolver (planned follow-ups).
@@ -42,6 +43,7 @@ Status reflects the `v0.13.0-beta.1` source snapshot. Items are ordered by user 
 ## P2 — release and community
 
 - [x] **Final name and brand identity:** 三原色 / Sanyuanse (v0.6), pure-tricolor launcher/splash icon, repository rename and metadata (v0.9–v0.10).
+- [x] **Brand launch screen and UI copy cleanup (local dev):** new tricolor mark on home/launcher/system splash, neutral light/dark splash backgrounds, short Compose brand overlay, and removed repeated explanatory copy on Discover, source settings, routing, storage and reader settings.
 - [x] **Release signing outside Git, R8 release build and clean public previews on GitHub Releases (v0.9–v0.13 beta).**
 - [x] **README screenshots from the v0.10 clean-preview emulator run (2026-12-27).**
 - [ ] Short demo video/GIF for README.
