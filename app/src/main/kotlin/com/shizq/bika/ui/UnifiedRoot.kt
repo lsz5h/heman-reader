@@ -125,6 +125,11 @@ fun UnifiedRoot(
     // Settings sub-pages stay open underneath storage/routing/update/about so
     // returning from one of those lands back on the same category.
     var settingsCategory by remember { mutableStateOf(SettingsCategory.MAIN) }
+    var pendingSearchTag by remember { mutableStateOf<String?>(null) }
+    var pendingSearchSource by remember { mutableStateOf<UnifiedSource?>(null) }
+    var searchReturnDetail by remember { mutableStateOf<UnifiedSearchItem?>(null) }
+    var searchReturnTab by remember { mutableStateOf(TAB_HOME) }
+    var searchReturnOverlay by remember { mutableStateOf<String?>(null) }
     var bikaDnsReturn by remember { mutableStateOf("routing") }
     var aboutFromSettings by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -252,13 +257,17 @@ fun UnifiedRoot(
         }
     }
 
-    fun openBikaSearch(query: String) {
-        val clean = query.trim()
+    fun openTagSearch(item: UnifiedSearchItem, tag: String) {
+        val clean = tag.trim()
         if (clean.isEmpty()) return
+        searchReturnDetail = item
+        searchReturnTab = selectedTab
+        searchReturnOverlay = nativeOverlay
+        pendingSearchTag = clean
+        pendingSearchSource = item.source
+        nativeDetail = null
         nativeOverlay = null
-        appState.navigator.navigate(ConnectedRoute.FeedRoute(DiscoveryAction.AdvancedSearch(clean)))
-        selectedTab = BIKA_SOURCE_TAB
-        UnifiedSearchBridge.remember(clean, "哔咔")
+        selectedTab = TAB_SEARCH
     }
 
     fun openBikaLogin() {
@@ -324,7 +333,15 @@ fun UnifiedRoot(
             if (showBottomBar) {
                 UnifiedBottomBar(
                     selectedTab = selectedTab,
-                    onSelect = { selectedTab = it },
+                    onSelect = { nextTab ->
+                        if (nextTab != TAB_SEARCH) {
+                            searchReturnDetail = null
+                            searchReturnOverlay = null
+                            pendingSearchTag = null
+                            pendingSearchSource = null
+                        }
+                        selectedTab = nextTab
+                    },
                 )
             }
         },
@@ -361,12 +378,23 @@ fun UnifiedRoot(
                 enabled = detailItem == null && overlay == null &&
                     (selectedTab == TAB_SEARCH || selectedTab == TAB_MINE),
             ) {
-                selectedTab = TAB_HOME
+                if (selectedTab == TAB_SEARCH && searchReturnDetail != null) {
+                    nativeDetail = searchReturnDetail
+                    selectedTab = searchReturnTab
+                    nativeOverlay = searchReturnOverlay
+                    searchReturnDetail = null
+                    searchReturnOverlay = null
+                    pendingSearchTag = null
+                    pendingSearchSource = null
+                } else {
+                    selectedTab = TAB_HOME
+                }
             }
             if (detailItem != null) {
                 NativeDetailScreen(
                     item = detailItem,
                     onBack = { nativeDetail = null },
+                    onSearchTag = { tag -> openTagSearch(detailItem, tag) },
                 )
             } else if (overlay == "history") {
                 UnifiedHistoryScreen(
@@ -451,6 +479,8 @@ fun UnifiedRoot(
                     onOpenResult = { item ->
                         // All three sources now open the same native detail/reader overlay.
                         // Returning therefore lands back on this search tab, never inside Bika's native home.
+                        searchReturnDetail = null
+                        searchReturnOverlay = null
                         nativeDetail = item
                     },
                     onOpenBika = { openBikaLogin() },
@@ -461,12 +491,11 @@ fun UnifiedRoot(
                             else -> Unit
                         }
                     },
-                    onOpenNativeSearch = { source, sourceQuery ->
-                        when (source) {
-                            UnifiedSource.BIKA -> openBikaSearch(sourceQuery)
-                            UnifiedSource.JM -> openSourceSearch(JM_SOURCE_TAB, sourceQuery)
-                            UnifiedSource.PIXIV -> openSourceSearch(PIXIV_SOURCE_TAB, sourceQuery)
-                        }
+                    initialTag = pendingSearchTag,
+                    initialSource = pendingSearchSource,
+                    onInitialTagConsumed = {
+                        pendingSearchTag = null
+                        pendingSearchSource = null
                     },
                 )
                 TAB_MINE -> MineScreen(

@@ -66,6 +66,10 @@ data class PixivDetail(
     val mediaKind: String?,
     val pageCount: Int,
     val pageUrls: List<String>,
+    /** Full-size originals. Only requested when the user opts in. */
+    val pageOriginalUrls: List<String> = emptyList(),
+    /** Per-page smaller images used while/if the default master1200 image is slow. */
+    val pageFallbackUrls: List<String> = emptyList(),
 )
 
 private val searchJson = Json {
@@ -341,6 +345,13 @@ internal class JmSearchClient(
         val id = obj["id"].asText()?.takeIf { it.isNotBlank() } ?: return null
         val title = obj["name"].asText()?.takeIf { it.isNotBlank() } ?: "未命名作品"
         val category = (obj["category"] as? JsonObject)?.get("title").asText()
+        val subcategory = (obj["category_sub"] as? JsonObject)?.get("title").asText()
+        val tags = (obj["tags"] as? JsonArray).orEmpty().mapNotNull { element ->
+            (element as? JsonPrimitive)?.contentOrNull
+                ?: (element as? JsonObject)?.let { tag ->
+                    tag["name"].asText() ?: tag["title"].asText() ?: tag["tag"].asText()
+                }
+        }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         return UnifiedSearchItem(
             source = UnifiedSource.JM,
             id = id,
@@ -348,7 +359,14 @@ internal class JmSearchClient(
             author = obj["author"].asText()?.ifBlank { "未知作者" } ?: "未知作者",
             coverUrl = obj["image"].asText()?.takeIf { it.isNotBlank() },
             coverVersion = obj["update_at"].asText()?.takeIf { it.isNotBlank() },
-            category = category,
+            category = listOfNotNull(category, subcategory)
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .joinToString(" · ")
+                .takeIf { it.isNotBlank() },
+            tags = tags,
+            description = obj["description"].asText()?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -647,18 +665,34 @@ internal class PixivSearchClient(
             urls?.get("large").asText() ?: urls?.get("medium").asText() ?: urls?.get("square_medium").asText()
         )
         val pageUrls = mutableListOf<String>()
+        val pageOriginalUrls = mutableListOf<String>()
+        val pageFallbackUrls = mutableListOf<String>()
         (obj["meta_pages"] as? JsonArray)?.forEach { element ->
             val pageObj = element as? JsonObject ?: return@forEach
             val pageUrlsObj = pageObj["image_urls"] as? JsonObject ?: return@forEach
-            val original = pageUrlsObj["original"].asText() ?: pageUrlsObj["large"].asText()
-            proxyPixivUrl(original)?.let { pageUrls.add(it) }
+            val original = proxyPixivUrl(pageUrlsObj["original"].asText())
+            val large = proxyPixivUrl(pageUrlsObj["large"].asText())
+            val medium = proxyPixivUrl(pageUrlsObj["medium"].asText())
+            val square = proxyPixivUrl(pageUrlsObj["square_medium"].asText())
+            val display = large ?: medium ?: original
+            if (display != null) {
+                pageUrls.add(display)
+                pageOriginalUrls.add(original ?: display)
+                pageFallbackUrls.add(medium ?: square ?: display)
+            }
         }
         if (pageUrls.isEmpty()) {
             val single = obj["meta_single_page"] as? JsonObject
-            val original = single?.get("original_image_url").asText()
-                ?: single?.get("medium_image_url").asText()
-                ?: cover
-            proxyPixivUrl(original)?.let { pageUrls.add(it) }
+            val original = proxyPixivUrl(single?.get("original_image_url").asText())
+            val singleMedium = proxyPixivUrl(single?.get("medium_image_url").asText())
+            val medium = proxyPixivUrl(urls?.get("medium").asText())
+                ?: proxyPixivUrl(urls?.get("square_medium").asText())
+            val display = cover ?: singleMedium ?: original
+            if (display != null) {
+                pageUrls.add(display)
+                pageOriginalUrls.add(original ?: display)
+                pageFallbackUrls.add(singleMedium ?: medium ?: display)
+            }
         }
         val kind = when (obj["type"].asText()) {
             "manga" -> "漫画"
@@ -687,6 +721,8 @@ internal class PixivSearchClient(
             mediaKind = kind,
             pageCount = obj["page_count"].asText()?.toIntOrNull() ?: pageUrls.size,
             pageUrls = pageUrls,
+            pageOriginalUrls = pageOriginalUrls,
+            pageFallbackUrls = pageFallbackUrls,
         )
     }
 

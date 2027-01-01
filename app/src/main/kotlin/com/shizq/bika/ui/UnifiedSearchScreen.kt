@@ -98,12 +98,19 @@ fun UnifiedSearchScreen(
     onOpenResult: (UnifiedSearchItem) -> Unit,
     onOpenBika: () -> Unit,
     onOpenWebSearch: (UnifiedSource, String) -> Unit,
-    onOpenNativeSearch: (UnifiedSource, String) -> Unit,
+    initialTag: String? = null,
+    initialSource: UnifiedSource? = null,
+    onInitialTagConsumed: () -> Unit = {},
     viewModel: UnifiedSearchViewModel = hiltViewModel(),
 ) {
     val state = viewModel.state
     val query = state.query.trim()
     val selectedSource = viewModel.selectedSource
+    LaunchedEffect(initialTag, initialSource) {
+        val tag = initialTag?.trim()?.takeIf { it.isNotEmpty() } ?: return@LaunchedEffect
+        viewModel.submitTag(tag, initialSource)
+        onInitialTagConsumed()
+    }
     // If Bika failed only because the user was logged out, the login overlay
     // closes back onto this same error state. Retry that one source once a
     // login is available, without touching the other source sections.
@@ -118,12 +125,15 @@ fun UnifiedSearchScreen(
         }
     }
     val candidateQuery = state.query.trim()
-    val candidates = remember(candidateQuery, state.searchedQuery) {
+    val candidates = remember(candidateQuery, state.searchedQuery, state.chips) {
         if (candidateQuery.isEmpty()) {
             emptyList()
         } else {
             SearchKeywordPlanner.candidates(candidateQuery, limit = 6)
                 .filterNot { it.display.equals(candidateQuery, ignoreCase = true) }
+                .filterNot { candidate ->
+                    state.chips.any { it.display.equals(candidate.display, ignoreCase = true) }
+                }
         }
     }
     val showCandidates = candidateQuery.isNotEmpty() && candidates.isNotEmpty() &&
@@ -137,15 +147,25 @@ fun UnifiedSearchScreen(
             .statusBarsPadding(),
     ) {
         Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp)) {
+            if (state.chips.isNotEmpty()) {
+                SearchChipRow(
+                    chips = state.chips,
+                    onRemove = viewModel::removeChip,
+                    onClear = viewModel::clear,
+                )
+                Spacer(Modifier.height(4.dp))
+            }
             OutlinedTextField(
                 value = state.query,
                 onValueChange = viewModel::onQueryChange,
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("搜索作品、角色、作者、标签…") },
+                placeholder = {
+                    Text(if (state.chips.isEmpty()) "搜索作品、角色、作者、标签…" else "继续添加关键词…")
+                },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = {
                     if (state.query.isNotEmpty()) {
-                        IconButton(onClick = viewModel::clear) {
+                        IconButton(onClick = viewModel::clearInput) {
                             Icon(Icons.Filled.Close, contentDescription = "清空")
                         }
                     }
@@ -198,10 +218,75 @@ fun UnifiedSearchScreen(
                 onOpenResult = onOpenResult,
                 onOpenBika = onOpenBika,
                 onOpenWebSearch = onOpenWebSearch,
-                onOpenNativeSearch = onOpenNativeSearch,
                 onRetrySource = viewModel::retrySource,
                 onLoadMore = viewModel::loadMore,
             )
+        }
+    }
+}
+
+@Composable
+private fun SearchChipRow(
+    chips: List<SearchChip>,
+    onRemove: (String) -> Unit,
+    onClear: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            chips.forEach { chip ->
+                Surface(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onRemove(chip.key) },
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 10.dp, end = 7.dp, top = 5.dp, bottom = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = chip.kind?.let { SearchKeywordPlanner.kindLabel(it) } ?: "关键词",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = chip.display,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "移除关键词 ${chip.display}",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.width(4.dp))
+        TextButton(
+            onClick = onClear,
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+        ) {
+            Text("清空", style = MaterialTheme.typography.labelMedium)
         }
     }
 }
@@ -386,7 +471,6 @@ private fun SearchResults(
     onOpenResult: (UnifiedSearchItem) -> Unit,
     onOpenBika: () -> Unit,
     onOpenWebSearch: (UnifiedSource, String) -> Unit,
-    onOpenNativeSearch: (UnifiedSource, String) -> Unit,
     onRetrySource: (UnifiedSource) -> Unit,
     onLoadMore: (UnifiedSource) -> Unit,
 ) {
@@ -408,10 +492,6 @@ private fun SearchResults(
                 )
             }
         }
-        NativeSearchRow(
-            state = state,
-            onOpenNativeSearch = onOpenNativeSearch,
-        )
         when {
             sourceState.loading -> Box(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -483,54 +563,6 @@ private fun SearchResults(
                             state = sourceState,
                             style = style,
                             onLoadMore = { onLoadMore(selectedSource) },
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun NativeSearchRow(
-    state: UnifiedSearchUiState,
-    onOpenNativeSearch: (UnifiedSource, String) -> Unit,
-) {
-    val canonical = state.searchedQuery ?: return
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(6.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)) {
-            Text(
-                "用来源自己的搜索页打开",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(5.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                UnifiedSource.entries.forEach { source ->
-                    val style = styleOf(source)
-                    val sourceQuery = state.sourceQueries[source] ?: canonical
-                    Surface(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .clickable { onOpenNativeSearch(source, sourceQuery) },
-                        shape = RoundedCornerShape(4.dp),
-                        color = style.accent.copy(alpha = 0.12f),
-                    ) {
-                        Text(
-                            "${style.label} · $sourceQuery",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = style.accent,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                            maxLines = 1,
                         )
                     }
                 }

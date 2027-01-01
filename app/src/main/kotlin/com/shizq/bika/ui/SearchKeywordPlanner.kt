@@ -22,11 +22,90 @@ import kotlin.math.abs
 data class SearchQueryPlan(
     val canonicalQuery: String,
     private val sourceQueries: Map<UnifiedSource, List<String>> = emptyMap(),
+    val kind: String? = null,
+    private val matchKeys: Set<String> = emptySet(),
 ) {
     fun queriesFor(source: UnifiedSource): List<String> =
         sourceQueries[source]?.takeIf { it.isNotEmpty() } ?: listOf(canonicalQuery)
 
     fun primaryFor(source: UnifiedSource): String = queriesFor(source).first()
+
+    /** True when the normalized title/tag/author text contains a known alias. */
+    fun matchesText(text: String): Boolean {
+        val key = SearchKeywordPlanner.normalize(text)
+        if (key.isEmpty()) return false
+        if (matchKeys.isNotEmpty() && matchKeys.any { it.isNotEmpty() && key.contains(it) }) {
+            return true
+        }
+        return key.contains(SearchKeywordPlanner.normalize(canonicalQuery))
+    }
+}
+
+/** One selected keyword chip in the multi-keyword search box. */
+data class SearchChip(
+    val key: String,
+    val display: String,
+    val kind: String? = null,
+    val plan: SearchQueryPlan,
+)
+
+/**
+ * A group of chips that must all match. Pixiv can evaluate the whole group
+ * with its server-side AND; Bika/JM only accept one base query per request, so
+ * the remaining chips are applied to the returned items on the client.
+ */
+data class SearchIntent(val chips: List<SearchChip>) {
+    val display: String = chips.joinToString(" ") { it.display }
+    val main: SearchChip = chips.firstOrNull { isBaseKind(it.kind) } ?: chips.first()
+    val filters: List<SearchChip> = chips.filterNot { it.key == main.key }
+    val tagFilters: List<SearchChip> = filters.filter { it.kind == "tag" }
+    val usesClientFilter: Boolean get() = filters.isNotEmpty()
+
+    fun serverQueryFor(source: UnifiedSource): String = when (source) {
+        UnifiedSource.PIXIV -> (listOf(main) + filters).joinToString(" ") {
+            it.plan.primaryFor(source)
+        }
+        else -> main.plan.primaryFor(source)
+    }
+
+    fun variantsFor(source: UnifiedSource): List<String> = when {
+        chips.size == 1 -> chips.first().plan.queriesFor(source)
+        source == UnifiedSource.PIXIV -> listOf(serverQueryFor(source))
+        else -> main.plan.queriesFor(source)
+    }
+
+    fun usesClientFilter(source: UnifiedSource): Boolean =
+        source != UnifiedSource.PIXIV && usesClientFilter
+
+    private fun metadataFiltersFor(source: UnifiedSource): List<SearchChip> = when (source) {
+        // JM search payloads do not contain tags; tag chips are verified by
+        // intersecting a separate tag result set in the ViewModel.
+        UnifiedSource.JM -> filters.filterNot { it.kind == "tag" }
+        else -> filters
+    }
+
+    fun matches(item: UnifiedSearchItem, source: UnifiedSource): Boolean {
+        if (!usesClientFilter(source)) return true
+        val text = item.searchableText()
+        return metadataFiltersFor(source).all { it.plan.matchesText(text) }
+    }
+}
+
+private fun isBaseKind(kind: String?): Boolean = when (kind?.lowercase(Locale.ROOT)) {
+    "anime", "manga", "game", "character", "author" -> true
+    else -> false
+}
+
+fun UnifiedSearchItem.searchableText(): String = buildString {
+    append(title)
+    append('\n')
+    append(author)
+    append('\n')
+    append(category.orEmpty())
+    append('\n')
+    append(tags.joinToString("\n"))
+    append('\n')
+    append(description.orEmpty())
 }
 
 /** A type-ahead row shown under the search field. */
@@ -65,7 +144,7 @@ object SearchKeywordPlanner {
         val kind: String?,
         val sourceQueries: Map<UnifiedSource, List<String>>,
     ) {
-        fun toPlan(): SearchQueryPlan = SearchQueryPlan(display, sourceQueries)
+        fun toPlan(): SearchQueryPlan = SearchQueryPlan(display, sourceQueries, kind, lookupKeys)
 
         fun toCandidate(fuzzy: Boolean): SearchCandidate = SearchCandidate(
             id = id,
@@ -238,11 +317,34 @@ object SearchKeywordPlanner {
             val matches = aliasIndex[key].orEmpty()
             if (matches.size == 1) return matches[0].toPlan()
         }
-        return SearchQueryPlan(canonicalQuery = trimmed)
+        return SearchQueryPlan(canonicalQuery = trimmed, matchKeys = setOf(key))
     }
 
     /** Resolve a candidate picked in the type-ahead list, even for short/ambiguous aliases. */
     fun planById(id: String): SearchQueryPlan? = byId[id]?.toPlan()
+
+    /** Build a removable keyword chip from free text (used by Enter and detail tags). */
+    fun chipForQuery(raw: String): SearchChip? {
+        val plan = plan(raw)
+        if (plan.canonicalQuery.isEmpty()) return null
+        return SearchChip(
+            key = "q:${plan.kind ?: "raw"}:" + normalize(plan.canonicalQuery),
+            display = plan.canonicalQuery,
+            kind = plan.kind,
+            plan = plan,
+        )
+    }
+
+    /** Build a chip from an explicitly chosen type-ahead candidate. */
+    fun chipForCandidate(id: String): SearchChip? {
+        val entry = byId[id] ?: return null
+        return SearchChip(
+            key = "q:${entry.kind ?: "raw"}:${entry.canonicalKey}",
+            display = entry.display,
+            kind = entry.kind,
+            plan = entry.toPlan(),
+        )
+    }
 
     /** True when the raw text matches several dictionary entries and must not be auto-guessed. */
     fun isAmbiguous(raw: String): Boolean {

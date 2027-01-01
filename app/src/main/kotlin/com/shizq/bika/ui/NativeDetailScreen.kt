@@ -78,6 +78,7 @@ private val ReaderBackground = Color(0xFF0E0E10)
 fun NativeDetailScreen(
     item: UnifiedSearchItem,
     onBack: () -> Unit,
+    onSearchTag: (String) -> Unit,
     viewModel: NativeDetailViewModel = hiltViewModel(),
 ) {
     var selectedBikaChapterOrder by rememberSaveable(item.source.name, item.id, item.resumeChapterOrder) {
@@ -119,6 +120,7 @@ fun NativeDetailScreen(
                         actionLabel = if (resumePage > 1) "继续阅读 · 上次到第 $resumePage 页" else "原生漫画阅读 · 开始取页",
                         onAction = { viewModel.openReader(item) },
                         onBack = onBack,
+                        onSearchTag = onSearchTag,
                     )
                 }
                 is NativeDetailState.Pixiv -> {
@@ -128,6 +130,7 @@ fun NativeDetailScreen(
                             detail = d,
                             fallbackCoverUrl = item.coverUrl,
                             onBack = onBack,
+                            onSearchTag = onSearchTag,
                         )
                     } else {
                         val resumePage = UnifiedRouting.readerProgress("pixiv:${item.id}")
@@ -149,6 +152,7 @@ fun NativeDetailScreen(
                             },
                             onAction = { viewModel.openReader(item) },
                             onBack = onBack,
+                            onSearchTag = onSearchTag,
                         )
                     }
                 }
@@ -191,6 +195,7 @@ fun NativeDetailScreen(
                             }
                         },
                         onBack = onBack,
+                        onSearchTag = onSearchTag,
                     )
                 }
             }
@@ -233,9 +238,11 @@ private fun PixivIllustrationDetail(
     detail: PixivDetail,
     fallbackCoverUrl: String?,
     onBack: () -> Unit,
+    onSearchTag: (String) -> Unit,
 ) {
     val pages = detail.pageUrls.ifEmpty { listOfNotNull(detail.coverUrl ?: fallbackCoverUrl) }
     val pagerState = rememberPagerState(pageCount = { pages.size.coerceAtLeast(1) })
+    var useOriginal by rememberSaveable(detail.id) { mutableStateOf(false) }
     val imageHeight = (LocalConfiguration.current.screenHeightDp * 0.56f)
         .coerceAtLeast(340f)
         .dp
@@ -256,13 +263,13 @@ private fun PixivIllustrationDetail(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(imageHeight)
-                        .background(ReaderBackground),
+                        .background(MaterialTheme.colorScheme.background),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (pages.isEmpty()) {
                         Text(
                             "这个作品暂时没有可取回的图片",
-                            color = Color(0xFFA8A8B0),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     } else {
@@ -271,13 +278,24 @@ private fun PixivIllustrationDetail(
                             modifier = Modifier.fillMaxSize(),
                         ) { page ->
                             val pageUrl = pages.getOrNull(page)
-                            ThumbnailFallbackImage(
-                                primaryUrl = pageUrl,
-                                fallbackUrl = pixivThumbnailUrl(pageUrl)
+                            val primaryUrl = if (useOriginal) {
+                                detail.pageOriginalUrls.getOrNull(page) ?: pageUrl
+                            } else {
+                                pageUrl
+                            }
+                            val fallbackUrl = if (useOriginal) {
+                                pageUrl
+                            } else {
+                                detail.pageFallbackUrls.getOrNull(page)
+                                    ?: pixivThumbnailUrl(detail.pageOriginalUrls.getOrNull(page))
                                     ?: detail.coverUrl
-                                    ?: fallbackCoverUrl,
+                                    ?: fallbackCoverUrl
+                            }
+                            ThumbnailFallbackImage(
+                                primaryUrl = primaryUrl,
+                                fallbackUrl = fallbackUrl,
                                 contentDescription = "第 ${page + 1} 页",
-                                modifier = Modifier.fillMaxSize().padding(4.dp),
+                                modifier = Modifier.fillMaxSize(),
                                 contentScale = ContentScale.Fit,
                             )
                         }
@@ -327,15 +345,27 @@ private fun PixivIllustrationDetail(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(4.dp))
-                    Text(
-                        listOfNotNull(
-                            detail.mediaKind,
-                            "共 ${detail.pageCount.coerceAtLeast(pages.size)} 页",
-                        ).joinToString(" · "),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = DetailPixivAccent,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            listOfNotNull(
+                                detail.mediaKind,
+                                "共 ${detail.pageCount.coerceAtLeast(pages.size)} 页",
+                            ).joinToString(" · "),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = DetailPixivAccent,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = { useOriginal = !useOriginal },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                        ) {
+                            Text(if (useOriginal) "使用标准画质" else "加载原图")
+                        }
+                    }
                     if (detail.tags.isNotEmpty()) {
                         Spacer(Modifier.height(12.dp))
                         Row(
@@ -344,6 +374,9 @@ private fun PixivIllustrationDetail(
                         ) {
                             detail.tags.take(14).forEach { tag ->
                                 Surface(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { onSearchTag(tag) },
                                     shape = RoundedCornerShape(10.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 ) {
@@ -435,6 +468,7 @@ private fun DetailContent(
     actionLabel: String,
     onAction: () -> Unit,
     onBack: () -> Unit,
+    onSearchTag: (String) -> Unit = {},
     actionEnabled: Boolean = true,
     chapters: List<BikaUnifiedChapter> = emptyList(),
     selectedChapterOrder: Int? = null,
@@ -534,6 +568,9 @@ private fun DetailContent(
                     ) {
                         tags.take(14).forEach { tag ->
                             Surface(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { onSearchTag(tag) },
                                 shape = RoundedCornerShape(10.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             ) {

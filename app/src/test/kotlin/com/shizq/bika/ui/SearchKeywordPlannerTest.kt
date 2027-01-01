@@ -6,6 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SearchKeywordPlannerTest {
@@ -168,5 +169,64 @@ class SearchKeywordPlannerTest {
         assertEquals(1, editDistanceWithin("frierem", "frieren", 2))
         assertEquals(1, editDistanceWithin("miku", "mkiu", 1))
         assertEquals(2, editDistanceWithin("ab", "cd", 1))
+    }
+
+    @Test
+    fun multiChipIntentUsesServerAndForPixivAndBaseQueryForJmAndBika() {
+        val work = SearchKeywordPlanner.chipForQuery("葬送的芙莉莲")
+        val tag = SearchKeywordPlanner.chipForQuery("白发")
+        assertNotNull(work)
+        assertNotNull(tag)
+        val intent = SearchIntent(listOf(tag, work))
+
+        // A work chip becomes the base even when a tag was selected first.
+        assertEquals(work.key, intent.main.key)
+        assertEquals("葬送のフリーレン 白髪", intent.serverQueryFor(UnifiedSource.PIXIV))
+        assertEquals("葬送的芙莉莲", intent.serverQueryFor(UnifiedSource.JM))
+        assertEquals("葬送的芙莉莲", intent.serverQueryFor(UnifiedSource.BIKA))
+        assertTrue(intent.usesClientFilter(UnifiedSource.JM))
+        assertTrue(intent.usesClientFilter(UnifiedSource.BIKA))
+        assertFalse(intent.usesClientFilter(UnifiedSource.PIXIV))
+        assertEquals(listOf(tag.key), intent.tagFilters.map { it.key })
+        val bikaItem = UnifiedSearchItem(
+            source = UnifiedSource.BIKA,
+            id = "1",
+            title = "葬送的芙莉莲",
+            author = "作者",
+            tags = listOf("白发"),
+        )
+        assertTrue(intent.matches(bikaItem, UnifiedSource.BIKA))
+        assertFalse(intent.matches(bikaItem.copy(tags = listOf("全彩")), UnifiedSource.BIKA))
+
+        // JM's tag chip is verified through its separate tag result set;
+        // metadata filtering only checks the remaining non-tag chips.
+        assertTrue(
+            intent.matches(
+                bikaItem.copy(
+                    source = UnifiedSource.JM,
+                    title = "葬送的芙莉莲",
+                    tags = emptyList(),
+                    description = null,
+                ),
+                UnifiedSource.JM,
+            ),
+        )
+    }
+
+    @Test
+    fun singleChipAndRawUnknownChipKeepTheirIntendedScope() {
+        val single = SearchKeywordPlanner.chipForQuery("frieren")
+        assertNotNull(single)
+        assertEquals("葬送的芙莉莲", single.display)
+        assertEquals("anime", single.kind)
+        val singleIntent = SearchIntent(listOf(single))
+        assertFalse(singleIntent.usesClientFilter(UnifiedSource.JM))
+        assertEquals("葬送のフリーレン", singleIntent.serverQueryFor(UnifiedSource.PIXIV))
+
+        val raw = SearchKeywordPlanner.chipForQuery("frierem")
+        assertNotNull(raw)
+        assertEquals("frierem", raw.display)
+        assertNull(raw.kind)
+        assertFalse(raw.plan.matchesText("葬送的芙莉莲"))
     }
 }

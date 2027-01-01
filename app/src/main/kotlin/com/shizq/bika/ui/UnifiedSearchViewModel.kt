@@ -14,8 +14,15 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import jakarta.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
+
+private const val FILTER_AUTO_PAGES = 5
+private const val JM_TAG_FILTER_PAGES = 16
+private const val JM_SEARCH_PAGE_SIZE = 80
 
 /** All sources rendered by the native unified search page. */
 enum class UnifiedSource { BIKA, JM, PIXIV }
@@ -37,6 +44,7 @@ data class UnifiedSearchItem(
     val isR18g: Boolean = false,
     val isAiGenerated: Boolean = false,
     val tags: List<String> = emptyList(),
+    val description: String? = null,
     /** Set when reopening from local watch history so Bika selects the last chapter. */
     val resumeChapterOrder: Int? = null,
 )
@@ -64,7 +72,8 @@ data class UnifiedSearchUiState(
     val query: String = "",
     val recentSearches: List<String> = emptyList(),
     val searchedQuery: String? = null,
-    /** Primary keyword selected for each source, shown before a native handoff. */
+    val chips: List<SearchChip> = emptyList(),
+    /** Server query actually used for each source after chip adaptation. */
     val sourceQueries: Map<UnifiedSource, String> = emptyMap(),
     val bika: SourceSearchState = SourceSearchState(),
     val jm: SourceSearchState = SourceSearchState(),
@@ -115,7 +124,8 @@ class UnifiedSearchViewModel @Inject constructor(
 
     private val jmClient = JmSearchClient()
     private val pixivClient = PixivSearchClient()
-    private var activePlan: SearchQueryPlan? = null
+    private var activeIntent: SearchIntent? = null
+    private val jmTagIdCache = mutableMapOf<String, Set<String>>()
     private var searchJobs: List<Job> = emptyList()
     private val loadMoreJobs = mutableMapOf<UnifiedSource, Job>()
 
@@ -135,7 +145,7 @@ class UnifiedSearchViewModel @Inject constructor(
     }
 
     fun onQueryChange(value: String) {
-        if (value.isBlank() && state.searchedQuery != null) {
+        if (value.isBlank() && state.chips.isEmpty() && state.searchedQuery != null) {
             cancelSearch()
             state = UnifiedSearchUiState(query = value, recentSearches = state.recentSearches)
         } else {
@@ -143,18 +153,48 @@ class UnifiedSearchViewModel @Inject constructor(
         }
     }
 
-    fun submit() = search(state.query, force = false)
+    fun clearInput() = onQueryChange("")
 
-    /** Used by tapping an entry in search history. */
-    fun submitQuery(query: String) {
-        state = state.copy(query = query)
-        search(query, force = false)
+    fun submit() {
+        val raw = state.query.trim()
+        if (raw.isEmpty()) {
+            if (state.chips.isNotEmpty()) beginSearch(SearchIntent(state.chips), force = false)
+            return
+        }
+        val chips = appendChips(state.chips, chipsFromQuery(raw))
+        if (chips.isEmpty()) return
+        beginSearch(SearchIntent(chips), force = false)
     }
 
-    /** Pick a type-ahead candidate by id, including short or ambiguous aliases. */
+    /** Used by tapping an entry in search history or a suggested chip. */
+    fun submitQuery(query: String) {
+        val chips = chipsFromQuery(query)
+        if (chips.isEmpty()) return
+        beginSearch(SearchIntent(chips), force = false)
+    }
+
+    /** Pick a type-ahead candidate and append it to the active chip set. */
     fun submitCandidate(candidateId: String) {
-        val plan = SearchKeywordPlanner.planById(candidateId) ?: return
-        beginSearch(plan, force = false)
+        val chip = SearchKeywordPlanner.chipForCandidate(candidateId) ?: return
+        val chips = appendChips(state.chips, listOf(chip))
+        beginSearch(SearchIntent(chips), force = false)
+    }
+
+    /** Open a detail-page tag as a fresh search, defaulting to that source tab. */
+    fun submitTag(raw: String, source: UnifiedSource? = null) {
+        val chip = SearchKeywordPlanner.chipForQuery(raw) ?: return
+        if (source != null) selectedSource = source
+        beginSearch(SearchIntent(listOf(chip)), force = false)
+    }
+
+    fun removeChip(key: String) {
+        val remaining = state.chips.filterNot { it.key == key }
+        if (remaining.isEmpty()) {
+            cancelSearch()
+            state = UnifiedSearchUiState(recentSearches = state.recentSearches)
+        } else {
+            beginSearch(SearchIntent(remaining), force = false)
+        }
     }
 
     fun clearHistory() {
@@ -163,27 +203,26 @@ class UnifiedSearchViewModel @Inject constructor(
     }
 
     fun retry() {
-        val q = state.searchedQuery ?: state.query
-        if (q.isNotBlank()) search(q, force = true)
+        val intent = activeIntent ?: intentFromCurrentState() ?: return
+        beginSearch(intent, force = true)
     }
 
     fun retrySource(source: UnifiedSource) {
-        val query = state.searchedQuery ?: return
-        val plan = activePlan ?: SearchKeywordPlanner.plan(query)
+        val intent = activeIntent ?: intentFromCurrentState() ?: return
         loadMoreJobs.remove(source)?.cancel()
         // Re-run one source only, leaving the other two sections untouched.
         when (source) {
             UnifiedSource.BIKA -> {
                 state = state.copy(bika = SourceSearchState(loading = true))
-                viewModelScope.launch { runBika(plan) }
+                viewModelScope.launch { runBika(intent) }
             }
             UnifiedSource.JM -> {
                 state = state.copy(jm = SourceSearchState(loading = true))
-                viewModelScope.launch { runJm(plan) }
+                viewModelScope.launch { runJm(intent) }
             }
             UnifiedSource.PIXIV -> {
                 state = state.copy(pixiv = SourceSearchState(loading = true))
-                viewModelScope.launch { runPixiv(plan) }
+                viewModelScope.launch { runPixiv(intent) }
             }
         }
     }
@@ -198,15 +237,20 @@ class UnifiedSearchViewModel @Inject constructor(
         val current = state.sourceStateOf(source)
         if (current.loading || current.loadingMore || !current.hasMore) return
         val requestedPage = current.nextPage
-        val plan = activePlan
+        val intent = activeIntent ?: return
+        val usesClientFilter = intent.usesClientFilter(source)
         // Never switch language/variant between pages: continue with the exact
         // query that produced this source's current results.
-        val sourceQuery = current.appliedQuery ?: plan?.queriesFor(source)?.firstOrNull() ?: query
+        val sourceQuery = current.appliedQuery ?: intent.serverQueryFor(source)
         loadMoreJobs[source]?.cancel()
         state = state.withSourceState(source, current.copy(loadingMore = true, loadMoreError = null))
         loadMoreJobs[source] = viewModelScope.launch {
             val next = try {
-                fetchPage(source, sourceQuery, requestedPage)
+                if (usesClientFilter) {
+                    fetchFilteredRange(source, sourceQuery, requestedPage, intent)
+                } else {
+                    fetchPage(source, sourceQuery, requestedPage)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -233,8 +277,8 @@ class UnifiedSearchViewModel @Inject constructor(
                     loadingMore = false,
                     loadMoreError = null,
                     items = merged,
-                    total = if (next.totalKnown) next.total else merged.size,
-                    totalKnown = next.totalKnown,
+                    total = if (next.totalKnown && !usesClientFilter) next.total else merged.size,
+                    totalKnown = !usesClientFilter && next.totalKnown,
                     hasMore = next.hasMore,
                     nextPage = next.nextPage,
                     appliedQuery = sourceQuery,
@@ -253,33 +297,61 @@ class UnifiedSearchViewModel @Inject constructor(
         searchJobs = emptyList()
         loadMoreJobs.values.forEach { it.cancel() }
         loadMoreJobs.clear()
-        activePlan = null
+        activeIntent = null
     }
 
-    private fun search(rawQuery: String, force: Boolean) {
-        if (rawQuery.isBlank()) return
-        val plan = SearchKeywordPlanner.plan(rawQuery)
-        beginSearch(plan, force)
+    private fun intentFromCurrentState(): SearchIntent? =
+        state.chips.takeIf { it.isNotEmpty() }?.let(::SearchIntent)
+            ?: state.searchedQuery
+                ?.let { SearchKeywordPlanner.chipForQuery(it) }
+                ?.let { SearchIntent(listOf(it)) }
+
+    private fun appendChips(existing: List<SearchChip>, additions: List<SearchChip>): List<SearchChip> =
+        (existing + additions).distinctBy { it.key }
+
+    /**
+     * Known dictionary titles stay one chip (e.g. "Fate/stay night"); unknown
+     * space-separated text becomes multiple AND chips instead of being sent as
+     * one inconsistent phrase to the three sources.
+     */
+    private fun chipsFromQuery(raw: String): List<SearchChip> {
+        val clean = raw.trim()
+        if (clean.isEmpty()) return emptyList()
+        val plan = SearchKeywordPlanner.plan(clean)
+        if (plan.kind != null) {
+            return listOfNotNull(SearchKeywordPlanner.chipForQuery(clean))
+        }
+        val tokens = clean.split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (tokens.size <= 1) return listOfNotNull(SearchKeywordPlanner.chipForQuery(clean))
+        return tokens.mapNotNull { SearchKeywordPlanner.chipForQuery(it) }.distinctBy { it.key }
     }
 
-    private fun beginSearch(plan: SearchQueryPlan, force: Boolean) {
-        val query = plan.canonicalQuery
+    private fun beginSearch(intent: SearchIntent, force: Boolean) {
+        if (intent.chips.isEmpty()) return
+        val query = intent.display
         if (query.isEmpty()) return
         if (!force && state.searchedQuery == query && !state.isSearching && state.bika.error == null &&
             state.jm.error == null && state.pixiv.error == null
         ) {
-            if (state.query != query) state = state.copy(query = query)
+            if (state.query.isNotEmpty() || state.chips != intent.chips) {
+                state = state.copy(query = "", chips = intent.chips)
+            }
             return
         }
         cancelSearch()
         val isNewQuery = state.searchedQuery != query
-        val recentSearches = UnifiedRouting.addSearchQuery(query)
-        activePlan = plan
-        val sourceQueries = UnifiedSource.entries.associateWith { source -> plan.primaryFor(source) }
+        val recentSearches = if (intent.chips.size == 1) {
+            UnifiedRouting.addSearchQuery(intent.chips.first().display)
+        } else {
+            state.recentSearches
+        }
+        activeIntent = intent
+        val sourceQueries = UnifiedSource.entries.associateWith { source -> intent.serverQueryFor(source) }
         state = UnifiedSearchUiState(
-            query = query,
+            query = "",
             recentSearches = recentSearches,
             searchedQuery = query,
+            chips = intent.chips,
             sourceQueries = sourceQueries,
             bika = SourceSearchState(loading = true),
             jm = SourceSearchState(loading = true),
@@ -287,25 +359,25 @@ class UnifiedSearchViewModel @Inject constructor(
         )
         if (isNewQuery) resetScrollPositions()
         searchJobs = listOf(
-            viewModelScope.launch { runBika(plan) },
-            viewModelScope.launch { runJm(plan) },
-            viewModelScope.launch { runPixiv(plan) },
+            viewModelScope.launch { runBika(intent) },
+            viewModelScope.launch { runJm(intent) },
+            viewModelScope.launch { runPixiv(intent) },
         )
     }
 
-    private suspend fun runBika(plan: SearchQueryPlan) {
-        val next = searchSource { fetchFirstPage(UnifiedSource.BIKA, plan) }
-        if (state.searchedQuery == plan.canonicalQuery) state = state.copy(bika = next)
+    private suspend fun runBika(intent: SearchIntent) {
+        val next = searchSource { fetchFirstPage(UnifiedSource.BIKA, intent) }
+        if (state.searchedQuery == intent.display) state = state.copy(bika = next)
     }
 
-    private suspend fun runJm(plan: SearchQueryPlan) {
-        val next = searchSource { fetchFirstPage(UnifiedSource.JM, plan) }
-        if (state.searchedQuery == plan.canonicalQuery) state = state.copy(jm = next)
+    private suspend fun runJm(intent: SearchIntent) {
+        val next = searchSource { fetchFirstPage(UnifiedSource.JM, intent) }
+        if (state.searchedQuery == intent.display) state = state.copy(jm = next)
     }
 
-    private suspend fun runPixiv(plan: SearchQueryPlan) {
-        val next = searchSource { fetchFirstPage(UnifiedSource.PIXIV, plan) }
-        if (state.searchedQuery == plan.canonicalQuery) state = state.copy(pixiv = next)
+    private suspend fun runPixiv(intent: SearchIntent) {
+        val next = searchSource { fetchFirstPage(UnifiedSource.PIXIV, intent) }
+        if (state.searchedQuery == intent.display) state = state.copy(pixiv = next)
     }
 
     /**
@@ -313,13 +385,17 @@ class UnifiedSearchViewModel @Inject constructor(
      * page is empty do we try the next alias variant; whichever variant succeeds
      * is stored in [SourceSearchState.appliedQuery] for retries/pagination.
      */
-    private suspend fun fetchFirstPage(source: UnifiedSource, plan: SearchQueryPlan): SourceSearchState {
-        val variants = plan.queriesFor(source)
+    private suspend fun fetchFirstPage(source: UnifiedSource, intent: SearchIntent): SourceSearchState {
+        val variants = intent.variantsFor(source)
         var lastEmpty: SourceSearchState? = null
         var lastError: Exception? = null
         for ((index, variant) in variants.withIndex()) {
             try {
-                val page = fetchPage(source, variant, 1).copy(appliedQuery = variant)
+                val page = if (intent.usesClientFilter(source)) {
+                    fetchFilteredRange(source, variant, 1, intent)
+                } else {
+                    fetchPage(source, variant, 1).copy(appliedQuery = variant)
+                }
                 if (page.items.isNotEmpty()) return page
                 lastEmpty = page
             } catch (e: CancellationException) {
@@ -330,6 +406,116 @@ class UnifiedSearchViewModel @Inject constructor(
             if (index == variants.lastIndex) break
         }
         return lastEmpty ?: throw (lastError ?: IllegalStateException("搜索服务暂时不可用"))
+    }
+
+    /**
+     * JM/Bika only accept one server query. Load a small window of that query
+     * and keep only items that also satisfy all extra chips. Stop at the first
+     * non-empty page, or after [FILTER_AUTO_PAGES] empty pages.
+     */
+    private suspend fun fetchFilteredRange(
+        source: UnifiedSource,
+        query: String,
+        startPage: Int,
+        intent: SearchIntent,
+    ): SourceSearchState {
+        val tagIdSets = if (source == UnifiedSource.JM) {
+            intent.tagFilters.map { chip ->
+                fetchJmTagIds(chip.plan.primaryFor(UnifiedSource.JM))
+            }
+        } else {
+            emptyList()
+        }
+        if (tagIdSets.any { it.isEmpty() }) {
+            return SourceSearchState(
+                loading = false,
+                items = emptyList(),
+                total = 0,
+                hasMore = false,
+                nextPage = startPage,
+                totalKnown = false,
+                appliedQuery = query,
+            )
+        }
+        var merged: SourceSearchState? = null
+        var page = startPage
+        var pagesLoaded = 0
+        while (pagesLoaded < FILTER_AUTO_PAGES) {
+            val raw = fetchPage(source, query, page).copy(appliedQuery = query)
+            val filtered = raw.copy(
+                items = raw.items.filter { item ->
+                    intent.matches(item, source) && tagIdSets.all { item.id in it }
+                },
+                loading = false,
+                loadingMore = false,
+                error = null,
+                loadMoreError = null,
+                totalKnown = false,
+            )
+            if (merged == null) {
+                merged = filtered
+            } else {
+                val seen = merged.items.mapTo(HashSet()) { it.id }
+                merged = merged.copy(
+                    items = merged.items + filtered.items.filterNot { it.id in seen },
+                    hasMore = filtered.hasMore,
+                    nextPage = filtered.nextPage,
+                )
+            }
+            pagesLoaded++
+            if (merged.items.isNotEmpty() || !merged.hasMore) break
+            page = merged.nextPage
+        }
+        val result = merged ?: throw IllegalStateException("搜索服务暂时不可用")
+        return result.copy(
+            total = result.items.size,
+            totalKnown = false,
+            appliedQuery = query,
+            loading = false,
+            loadingMore = false,
+            error = null,
+            loadMoreError = null,
+        )
+    }
+
+    /**
+     * JM's search payload has no tag list. Fetch a bounded tag result set and
+     * use its IDs as the tag-chip membership test. The first page is fetched
+     * first to know how many pages exist; remaining pages run concurrently.
+     * Result sets are cached for the session so adding/removing chips does not
+     * pay the same cost again.
+     */
+    private suspend fun fetchJmTagIds(query: String): Set<String> {
+        jmTagIdCache[query]?.let { return it }
+        val first = jmClient.search(query, 1)
+        val totalPages = if (first.total <= 0) {
+            1
+        } else {
+            ((first.total + JM_SEARCH_PAGE_SIZE - 1) / JM_SEARCH_PAGE_SIZE)
+                .coerceAtMost(JM_TAG_FILTER_PAGES)
+        }
+        val ids = HashSet<String>()
+        first.items.forEach { ids.add(it.id) }
+        if (totalPages > 1) {
+            val rest = coroutineScope {
+                (2..totalPages).map { page ->
+                    async {
+                        try {
+                            jmClient.search(query, page)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+                }.awaitAll()
+            }
+            rest.filterNotNull().forEach { pageData ->
+                pageData.items.forEach { ids.add(it.id) }
+            }
+        }
+        jmTagIdCache[query] = ids
+        return ids
     }
 
     private suspend fun fetchPage(source: UnifiedSource, query: String, page: Int): SourceSearchState =
@@ -362,6 +548,7 @@ class UnifiedSearchViewModel @Inject constructor(
                     author = comic.author.ifBlank { "未知作者" },
                     coverUrl = comic.image.originalImageUrl.takeIf { it.isNotBlank() && !it.endsWith("static/") },
                     category = comic.categories.firstOrNull(),
+                    tags = comic.tags,
                 )
             },
             total = comics.total,
