@@ -44,7 +44,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /** User-visible Sanyuanse version; the upstream versionName stays 1.11.28 for package compatibility. */
-const val SANYUANSE_VERSION = "v0.13.0-beta.1"
+const val SANYUANSE_VERSION = "v0.14.0-beta.1"
 
 const val SANYUANSE_GITHUB_RELEASES_URL = "https://github.com/lsz5h/sanyuanse/releases"
 
