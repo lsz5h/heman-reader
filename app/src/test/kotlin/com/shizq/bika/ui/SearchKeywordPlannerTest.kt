@@ -10,15 +10,57 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SearchKeywordPlannerTest {
+    private fun assetFile(name: String): File {
+        val candidates = listOf(
+            File("src/main/assets/$name"),
+            File("app/src/main/assets/$name"),
+        )
+        return candidates.firstOrNull { it.isFile }
+            ?: error("$name not found from ${File(".").absolutePath}")
+    }
+
     @BeforeTest
     fun loadBundledDictionary() {
-        val candidates = listOf(
-            File("src/main/assets/search_aliases.json"),
-            File("app/src/main/assets/search_aliases.json"),
-        )
-        val asset = candidates.firstOrNull { it.isFile }
-            ?: error("search_aliases.json not found from ${File(".").absolutePath}")
-        SearchKeywordPlanner.loadFromJson(asset.readText(Charsets.UTF_8))
+        val jsons = listOf(
+            assetFile("search_aliases.json"),
+            assetFile("search_extra.json"),
+        ).map { it.readText(Charsets.UTF_8) }
+        SearchKeywordPlanner.loadFromJson(jsons)
+    }
+
+    @Test
+    fun extendedDictionaryAddsTagsCharactersAndAuthorsWithoutReplacingBase() {
+        val tag = SearchKeywordPlanner.plan("long hair")
+        assertEquals("长发", tag.canonicalQuery)
+        assertEquals("tag", tag.kind)
+        assertEquals("长发", tag.primaryFor(UnifiedSource.BIKA))
+        assertEquals("ロングヘアー", tag.primaryFor(UnifiedSource.PIXIV))
+
+        val character = SearchKeywordPlanner.candidates("博丽灵梦")
+            .firstOrNull { it.display == "博丽灵梦" }
+        assertNotNull(character, "Danbooru character should be type-ahead searchable")
+        assertEquals("character", character.kind)
+
+        val author = SearchKeywordPlanner.plan("dairi")
+        assertEquals("dairi", author.canonicalQuery)
+        assertEquals("author", author.kind)
+        assertEquals("ダイリ", author.primaryFor(UnifiedSource.PIXIV))
+
+        // Existing curated entries keep their original mapping and priority.
+        val frieren = SearchKeywordPlanner.plan("frieren")
+        assertEquals("葬送的芙莉莲", frieren.canonicalQuery)
+        assertEquals("葬送のフリーレン", frieren.primaryFor(UnifiedSource.PIXIV))
+    }
+
+    @Test
+    fun jokeAliasStaysSearchableButDoesNotStealThePrimaryPixivQuery() {
+        val alias = "おっぱまりさ"
+        val candidate = SearchKeywordPlanner.candidates(alias)
+            .firstOrNull { it.display == "雾雨魔理沙" }
+        assertNotNull(candidate, "meme/adult Danbooru alias should remain searchable")
+        val plan = SearchKeywordPlanner.plan(alias)
+        assertEquals("雾雨魔理沙", plan.canonicalQuery)
+        assertEquals("kirisame marisa", plan.primaryFor(UnifiedSource.PIXIV))
     }
 
     @Test

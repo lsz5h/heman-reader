@@ -33,6 +33,16 @@
 | HibiAPI 风格公共节点（例如 `api.cocomi.eu.org/api/pixiv` 等） | 端点列表可参见 `UnifiedSearchClients.kt` 中 `PixivSearchClient` 的候选节点，以及 Pixiv Viewer 上游配置 | 原生 Pixiv 搜索与详情，失败时按候选顺序尝试下一节点。 | 都是第三方/社区服务，可能存在限流、失效或变更，和 Sanyuanse 无隶属关系；本仓库没有运行任何 API 服务器。 |
 | JM 主机与图片 CDN | 动态主机列表与图片地址来自本地 JM bundle 的接口，不在文档里硬编码全部域名 | 原生搜索、详情与阅读取图。 | 第三方服务，域名与可用性由上游控制。 |
 
+### 搜索词库数据源（离线打包）
+
+| 数据源 | 链接 | 用途 | 许可与说明 |
+|---|---|---|---|
+| **danbooru-zh-dict** | <https://github.com/wangjue520/danbooru-zh-dict> | 扩展词库 `assets/search_extra.json`：按 Danbooru 图数筛选标签、角色、作品、画师，共 2750 条，含中文译名/同义词和英日别名。 | 仓库声明 **MIT License**；上游 Danbooru 标签数据与译名的来源和许可需在再分发前进一步核对。完整上游数据不随仓库提交。 |
+| **AniList** 公开 GraphQL 元数据 | <https://anilist.co> | 基础词库 `assets/search_aliases.json` 的热门动画/漫画标题和别名。 | 公开元数据按 AniList 自身条款使用；Sanyuanse 与 AniList 无隶属或背书关系。 |
+| **bangumi-data** | <https://github.com/bangumi-data/bangumi-data> | 基础词库的中文/英文标题译名。 | **CC-BY-4.0**。 |
+
+两份词库只保存标题、别名、规范标签和按来源的查询提示，不包含简介、图片、评分、用户数据或机器翻译；生成脚本为 `scripts/build_search_aliases.py` 和 `scripts/build_search_extra.py`。来源与许可说明也写入 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) 以及各资产的 `sources` 元数据。
+
 ## 3. 设计与产品参考（只参考公开 README / 交互，不抄代码）
 
 这些开源项目帮助确定了 Sanyuanse 的信息架构和体验方向，但**其源码没有复制进本仓库**：

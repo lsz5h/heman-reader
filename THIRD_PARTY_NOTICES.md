@@ -55,6 +55,14 @@ The clean public developer-preview APK is built from this public source without 
 
 No synopsis, images, ratings, user data or machine translations are included. Titles and trademarks belong to their respective owners; the dictionary is an interoperability/search aid only.
 
+## Extended search metadata (Danbooru)
+
+`app/src/main/assets/search_extra.json` contains derived tags, character names, work titles, artist names, synonyms and per-source query hints. It is generated offline by `scripts/build_search_extra.py` from:
+
+- **danbooru-zh-dict**, <https://github.com/wangjue520/danbooru-zh-dict> — a Chinese translation and alias dictionary for Danbooru tags. The repository declares the **MIT License** and notes that upstream Danbooru tag data and translations have their own provenance; review the upstream licence and any third-party notices before redistribution. The generated asset embeds this source note.
+
+The extended asset stores a bounded, usage-ranked selection (2750 entries: 1500 tags, 700 characters, 300 works, 250 artists) and contains no images, synopses, ratings or user data. Adult/meme aliases present in the source are retained so they remain searchable; normal names are preferred when picking the primary Pixiv query. Titles, tag names and translations belong to their respective owners; this dictionary is an interoperability/search aid only. Raw upstream CSV/JSON data is not committed.
+
 ## Libraries
 
 The Android modules depend on open-source libraries listed in `gradle/libs.versions.toml`, including Jetpack Compose, Material 3, Hilt/Dagger, Room, Ktor, OkHttp, Coil, kotlinx.coroutines and kotlinx.serialization. They are resolved from Maven repositories at build time and are not vendored. Their own licences apply.
