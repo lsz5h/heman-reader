@@ -3,7 +3,6 @@ package com.shizq.bika.ui
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
-import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.compose.runtime.getValue
@@ -23,14 +22,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
-import java.util.concurrent.TimeUnit
 
 @EntryPoint
 @InstallIn(SingletonComponent::class)
@@ -226,8 +222,6 @@ private fun downloadDirectory(context: Context, key: String): File =
 object UnifiedDownloads {
     private const val PREFS = "unified_local_downloads"
     private const val KEY_TASKS = "tasks"
-    private const val USER_AGENT =
-        "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
 
     @Volatile
     private var prefs: SharedPreferences? = null
@@ -243,12 +237,6 @@ object UnifiedDownloads {
     private var maxConcurrent = 3
     @Volatile
     private var wifiOnly = false
-    private val http = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .callTimeout(60, TimeUnit.SECONDS)
-        .build()
-
     var tasks by mutableStateOf<List<UnifiedDownloadTask>>(emptyList())
         private set
 
@@ -466,24 +454,10 @@ object UnifiedDownloads {
     }
 
     private fun fetchImageBytes(page: UnifiedDownloadPage): ByteArray {
-        val builder = Request.Builder()
-            .url(page.sourceUrl)
-            .header("User-Agent", USER_AGENT)
-            .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
-            .get()
-        if (page.referer.isNotBlank()) builder.header("Referer", page.referer)
-        http.newCall(builder.build()).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw IOException("第 ${page.page} 页下载失败：HTTP ${response.code}")
-            }
-            val bytes = response.body.bytes()
-            if (bytes.isEmpty()) throw IOException("第 ${page.page} 页为空")
-            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-            if (options.outWidth <= 0 || options.outHeight <= 0) {
-                throw IOException("第 ${page.page} 页不是可读取的图片")
-            }
-            return bytes
+        return try {
+            UnifiedImageFetch.fetch(page.sourceUrl, page.referer)
+        } catch (e: IOException) {
+            throw IOException("第 ${page.page} 页：${e.message ?: "图片下载失败"}", e)
         }
     }
 

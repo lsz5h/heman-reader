@@ -65,8 +65,11 @@ class DomainFallbackInterceptor(
     private val slowMainThresholdMs: Long = SLOW_MAIN_THRESHOLD_MS,
     private val slowPreloadThresholdMs: Long = SLOW_PRELOAD_THRESHOLD_MS,
 ) : Interceptor {
-    @Volatile
-    private var optimalFallbackHost: String? = null
+    private var optimalFallbackHost: String?
+        get() = BikaImageHosts.bestHost()
+        set(value) {
+            if (value == null) BikaImageHosts.clear() else BikaImageHosts.remember(value)
+        }
     private val fallbackSlots = Semaphore(2)
 
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult = coroutineScope {
@@ -87,7 +90,7 @@ class DomainFallbackInterceptor(
         }
         val failedHost = httpUrl.host
 
-        if (failedHost !in DomainConfig.MANAGED_HOSTS) {
+        if (failedHost !in BikaImageHosts.managedHosts) {
             return@coroutineScope chain.proceed()
         }
 
@@ -122,7 +125,7 @@ class DomainFallbackInterceptor(
                 val throwable = earlyResult.throwable
                 if (throwable is coil3.network.HttpException && throwable.response.code == 404) {
                     val currentOptimal = optimalFallbackHost
-                    val candidateHosts = DomainConfig.MANAGED_HOSTS
+                    val candidateHosts = BikaImageHosts.managedHosts
                         .filter { it != failedHost }
                         .sortedByDescending { it == currentOptimal }
 
@@ -163,7 +166,7 @@ class DomainFallbackInterceptor(
         failedHost: String,
         sequential: Boolean,
     ): ImageResult? {
-        val fallbackHosts = DomainConfig.MANAGED_HOSTS.filter { it != failedHost }
+        val fallbackHosts = BikaImageHosts.managedHosts.filter { it != failedHost }
         if (fallbackHosts.isEmpty()) return null
 
         // 策略 1: Fast Path (快速通道)
@@ -268,21 +271,5 @@ class DomainFallbackInterceptor(
             if (e is CancellationException) throw e
             null
         }
-    }
-}
-
-private object DomainConfig {
-    val imageDomains = listOf(
-        "https://s3.picacomic.com",
-        "https://s2.picacomic.com",
-        "https://storage.diwodiwo.xyz",
-        "https://storage1.picacomic.com",
-        "https://storage.tipatipa.xyz",
-        "https://www.picacomic.com",
-        "https://storage-b.picacomic.com",
-    )
-
-    val MANAGED_HOSTS: Set<String> by lazy(LazyThreadSafetyMode.NONE) {
-        imageDomains.map { it.toHttpUrl().host }.toSet()
     }
 }

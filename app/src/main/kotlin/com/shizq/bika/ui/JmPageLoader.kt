@@ -8,12 +8,9 @@ import android.graphics.Rect
 import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
-import java.util.concurrent.TimeUnit
 
 /**
  * Loads and descrambles a JM reader page natively.
@@ -24,24 +21,8 @@ import java.util.concurrent.TimeUnit
  * the image is not a GIF.
  */
 internal object JmPageLoader {
-    private val http = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(25, TimeUnit.SECONDS)
-        .callTimeout(35, TimeUnit.SECONDS)
-        .build()
-
     fun load(albumId: String, scrambleId: String, page: JmPage): ImageBitmap {
-        val request = Request.Builder()
-            .url(page.url)
-            .header("User-Agent", "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36")
-            .header("Referer", "https://www.cdnbtd.net/")
-            .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
-            .get()
-            .build()
-        val bytes = http.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("图片 HTTP ${response.code}")
-            response.body.bytes()
-        }
+        val bytes = UnifiedImageFetch.fetch(page.url, "https://www.cdnbtd.net/")
         val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
             ?: throw IOException("图片解码失败")
         val result = descrambleIfNeeded(decoded, albumId, scrambleId, page.url)
@@ -51,17 +32,7 @@ internal object JmPageLoader {
 
     /** Loads a normal (non-descrambled) manga page, e.g. a Pixiv manga page. */
     fun loadPlain(url: String, referer: String = "https://www.pixiv.net/"): ImageBitmap {
-        val builder = Request.Builder()
-            .url(url)
-            .header("User-Agent", "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36")
-            .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
-            .get()
-        if (referer.isNotBlank()) builder.header("Referer", referer)
-        val request = builder.build()
-        val bytes = http.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("图片 HTTP ${response.code}")
-            response.body.bytes()
-        }
+        val bytes = UnifiedImageFetch.fetch(url, referer)
         val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
             ?: throw IOException("图片解码失败")
         return decoded.asImageBitmap()
