@@ -76,8 +76,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.shizq.bika.R
-import com.shizq.bika.feature.settings.impl.DnsSettingsScreen
-import com.shizq.bika.feature.settings.impl.StorageManagerScreen
 import com.shizq.bika.navigation.ConnectedRoute
 import com.shizq.bika.navigation.DiscoveryAction
 import java.io.FileNotFoundException
@@ -130,7 +128,6 @@ fun UnifiedRoot(
     var searchReturnOverlay by remember { mutableStateOf<String?>(null) }
     val searchViewModel: UnifiedSearchViewModel = hiltViewModel()
     var offlineTask by remember { mutableStateOf<UnifiedDownloadTask?>(null) }
-    var bikaDnsReturn by remember { mutableStateOf("routing") }
     var aboutFromSettings by remember { mutableStateOf(false) }
     val context = LocalContext.current
     remember(context) { UnifiedRouting.init(context) }
@@ -346,7 +343,6 @@ fun UnifiedRoot(
                 } else {
                     nativeOverlay = when (overlay) {
                         "routing" -> "settings"
-                        "bika_dns" -> bikaDnsReturn
                         "storage" -> "settings"
                         "update" -> "settings"
                         "about" -> if (aboutFromSettings) "settings" else null
@@ -433,7 +429,7 @@ fun UnifiedRoot(
             } else if (overlay == "about") {
                 AboutLegalScreen(onBack = { nativeOverlay = if (aboutFromSettings) "settings" else null })
             } else if (overlay == "storage") {
-                StorageManagerScreen(onBackClick = { nativeOverlay = "settings" })
+                UnifiedStorageScreen(onBack = { nativeOverlay = "settings" })
             } else if (overlay == "update") {
                 UnifiedUpdateScreen(onBack = { nativeOverlay = "settings" })
             } else if (overlay == "routing") {
@@ -447,13 +443,7 @@ fun UnifiedRoot(
                         UnifiedRouting.setSelectedPixivBase(base)
                         applyPixivBaseToOpenWebView(base)
                     },
-                    onOpenBikaDns = {
-                        bikaDnsReturn = "routing"
-                        nativeOverlay = "bika_dns"
-                    },
                 )
-            } else if (overlay == "bika_dns") {
-                DnsSettingsScreen(onBackClick = { nativeOverlay = bikaDnsReturn })
             } else if (overlay == "bika_login") {
                 BikaLoginOverlay(
                     appState = appState,

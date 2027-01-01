@@ -31,13 +31,15 @@ All Sanyuanse-specific source code is in `app/src/main/kotlin/com/shizq/bika/ui/
   - `TAB_MINE` → `MineScreen` (profile card, settings entry, planned library tiles, about);
   - `BIKA_SOURCE_TAB` → `SourceTopBar` + the original `BikaApp`;
   - `JM_SOURCE_TAB` / `PIXIV_SOURCE_TAB` → `WebSourceScreen` (source top bar + persistent WebView).
-- Native overlays: `nativeDetail` (one native detail/reader for Bika/JM/Pixiv) and `nativeOverlay` (`history` / `settings` / `routing` / `storage` / `about` / `bika_dns` / `bika_settings` / `bika_blocked_tags` / `bika_login`). They hide the bottom dock. System back is handled by Compose `BackHandler` with inner-stack priority.
+- Native overlays: `nativeDetail` (one native detail/reader for Bika/JM/Pixiv) and `nativeOverlay` (`history` / `favorites` / `downloads` / `settings` / `routing` / `storage` / `update` / `about` / `bika_login`). They hide the bottom dock. System back is handled by Compose `BackHandler` with inner-stack priority.
 
 ### Native home feed and Bika without handoff (v0.13)
 
-`UnifiedHomeViewModel` runs three independent source jobs. Pixiv contributes its daily rank, JM its `random_recommend` list, and Bika its weekly leaderboard **only when a local token exists** — Bika's recommendation endpoints answer HTTP 401 when anonymous, and v0.13 also ignores anonymous 401s at the session layer so they cannot erase a real token. A failed or absent source simply omits its shelf; no content is fabricated. The top hero draws up to eight deduplicated works across loaded sources. Home reloads when login state changes.
+`UnifiedHomeViewModel` runs three independent source jobs. Pixiv contributes its daily rank, JM its `random_recommend` list, and Bika its weekly leaderboard **only when a local token exists** — Bika's recommendation endpoints answer HTTP 401 when anonymous, and v0.13 also ignores anonymous 401s at the session layer so they cannot erase a real token. A failed or absent source simply omits its shelf on a full load; no content is fabricated. The top hero draws up to eight deduplicated works across loaded sources. Home reloads when login state changes.
 
-`UnifiedRoot` hosts `BikaLoginOverlay` as overlay `bika_login` instead of changing `selectedTab` to `BIKA_SOURCE_TAB`. The overlay reuses Bika's `authenticationSection` Login/Register NavDisplay and state machine, but not `BikaApp`'s content graph. `openBikaLogin()` resets the authentication stack to LoginRoute; LoginScreen's success callback and a `LaunchedEffect(isLoggedIn)` both close the overlay, so the user returns to the requesting Home/Search page. Search retries only its Bika section when an error state becomes retryable after login. Home's Bika hint either opens this overlay (logged out) or refreshes the feed (logged in, failed). Bika local settings (`bika_settings`) and its DNS/blocks subpages are overlays too; the explicit full-app row and source-switch menu remain the only routes into `BikaApp`.
+Pull-to-refresh is bounded per source: JM and Pixiv get 10 seconds, Bika 8 seconds. Bika starts its weekly leaderboard and random fallback concurrently, preferring the weekly shelf if it is ready within a short grace window and otherwise using the first usable random result. Results are merged per source so a successful source replaces only its own shelf, while a failed or empty source keeps its previous shelf during refresh and adds an inline notice. `loading`/`refreshing` are reset in `finally`, so timeout, transport error or cancellation cannot leave the spinner running. Ktor request-timeout `CancellationException`s are treated as source failures only while the parent coroutine is still active; real parent cancellation is rethrown.
+
+`UnifiedRoot` hosts `BikaLoginOverlay` as overlay `bika_login` instead of changing `selectedTab` to `BIKA_SOURCE_TAB`. The overlay reuses Bika's `authenticationSection` Login/Register NavDisplay and state machine, but not `BikaApp`'s content graph. `openBikaLogin()` resets the authentication stack to LoginRoute; LoginScreen's success callback and a `LaunchedEffect(isLoggedIn)` both close the overlay, so the user returns to the requesting Home/Search page. Search retries only its Bika section when an error state becomes retryable after login. Home's Bika hint either opens this overlay (logged out) or refreshes the feed (logged in, failed). Bika's own local settings and DNS/blocks screens remain inside the full `BikaApp` source; the unified shell does not mount them as overlays. The explicit full-app row and source-switch menu remain the only routes into `BikaApp`.
 
 ### Persistent web sources
 
@@ -174,6 +176,18 @@ Bika image hosts can be unreachable from a given network. `BikaImageHosts` in `c
 
 My → 下载 shows progress and lets the user cancel, retry, delete or open a completed task; the list can be filtered by source. The offline reader reuses `UnifiedMangaReader` with `MangaPage.localPath`; it never needs the network for a completed task, and reading progress uses `offline:<taskKey>`. On app start, completed tasks with missing files are marked failed for retry, while interrupted `PENDING`/`DOWNLOADING` tasks become pending and resume automatically. The in-process scheduler reads `download.overWifiOnly` and `download.maxConcurrentDownloads` from the shared `UserPreferencesDataSource` through a Hilt entry point and re-drains its waiting queue when the settings change. When Wi-Fi-only is on and no unmetered network is active, a task fails with a clear message and can be retried after reconnecting. The queue is still an in-process coroutine scheduler (no WorkManager/foreground service), so Android killing the process pauses it until the next app launch; there is no CBZ export or WebView blob bridge yet.
 
+### Unified storage centre
+
+The unified shell no longer renders Bika's `StorageManagerScreen`. `UnifiedRoot` overlay `"storage"` composes the app-level `UnifiedStorageScreen` and its `UnifiedStorageViewModel`, because only the app module can see both Bika's native download repository and `UnifiedDownloads`.
+
+The page combines three storage sources in one overview:
+
+- Coil's shared disk cache via `ImageCacheManager.diskCacheSize()` / `clear()`;
+- Bika native downloads from `DownloadTaskRepository`, sizing each task from its `localPath` or the `LocalComicStorage` episode directory;
+- unified downloads from `UnifiedDownloads.tasks`, summing the existing `page_*.img` files for each task.
+
+It shows per-group count/size plus grand total, badges each download by source, and exposes per-item deletion, per-group “clear all” and image-cache clearing. Every destructive action asks for confirmation first. Group and item deletions use `DeleteDownloadTaskUseCase` for Bika (so worker cancellation and file cleanup follow the normal path) and `UnifiedDownloads.delete()` for unified tasks. Clearing the image cache never removes downloads, and deleting downloads never removes local favourites, watch history or account data. The old `feature/settings` storage and DNS screens remain in the repository for the full Bika app's own navigation.
+
 ## Settings and routing
 
 `UnifiedRouting` is an app-local `SharedPreferences` facade (`unified_native_settings`) holding only unified-shell choices:
@@ -181,14 +195,15 @@ My → 下载 shows progress and lets the user cancel, retry, delete or open a c
 - `selectedJmHost` / `selectedPixivBase` (nullable = auto fallback order);
 - `recentSearches` (newline-separated local history).
 
-`NativeSettingsCenter` is a categorized native hub: routing card, storage manager, Bika local settings, Bika/Pixiv content preferences, the GitHub update card, and about. Since v0.13 Bika's local `SettingsScreen` is also reused as the `bika_settings` overlay (with `bika_dns` / `bika_blocked_tags` sub-overlays), available without login and without switching to the full Bika source. JM/Pixiv deep settings are not yet bridged item-by-item. Since v0.11 the `UnifiedRoot` overlay `"storage"` renders Bika's `StorageManagerScreen`; that screen reloads storage info in a `LaunchedEffect` on every entry because the Activity-scoped ViewModel can otherwise retain stale disk numbers from an earlier visit.
+`NativeSettingsCenter` is a categorized native hub covering appearance, content privacy, cache/downloads, network, three-source settings and app/about. Its source settings page renders Bika, JMComic3 and Pixiv Viewer in the same `SourceSettingsCard` treatment: each has an accent bar, badge, source-only subtitle and its own controls inside the card. Bika exposes its account/list/log switches there; JM and Pixiv link to their bundled web-specific settings without changing the other source. The routing page uses the same card component for all three sources, and the app-level `"storage"` overlay renders `UnifiedStorageScreen` (see above).
 
 `NativeRoutingCenter`:
 
 - JM: loads `availableHosts()` from the native client; selecting one persists it, reorders native requests to try it first, and pushes `localStorage.apiUrl = "https://<host>/"` + reload to an existing JM WebView.
 - Pixiv: lists native client bases; selecting one persists it, reorders native requests, and writes `localStorage.HIBIAPI_BASE` + reload to an existing Pixiv WebView.
-- Bika: entry opens overlay `bika_dns` rendering `DnsSettingsScreen` (direct-IP / latency / best line logic), also reachable from Bika local settings without login or mounting full Bika.
-- v0.11 latency tests: `测试全部线路延迟` starts concurrent `measureLatency` calls for every JM host or Pixiv node, fills each row with `ms` or `超时 / 不可用`, and shows a fastest-successful hint. Tests send one real search request per line with the client's ~14 s call timeout; they never change the selected route. Auto mode still means try the candidate list in order, falling back on failure; automatic “pick fastest” is not implemented.
+- Bika: the same source card embeds `DnsSettingsViewModel` directly (refresh candidates and test, apply lowest-latency API/image pair, restore default, or manually select an IP). The unified routing centre no longer opens `DnsSettingsScreen` as a separate `bika_dns` overlay; that screen remains for Bika's full app. `DnsSettingsViewModel` still performs the native resolver/host-probe calls and writes the shared `network.dns` preferences.
+- JM/Pixiv latency tests: `测试全部线路延迟` starts concurrent `measureLatency` calls for every JM host or Pixiv node, fills each row with `ms` or `超时 / 不可用`, and shows a fastest-successful hint. Tests send one real search request per line with the client's ~14 s call timeout and never change the selected route. Bika's “应用最低延迟” is an explicit user action; automatic “pick fastest” is still not implemented for JM/Pixiv.
+- All three cards show the current selection and a collapsed candidate list. Expanding a card reveals its route choices; collapsing never changes the persisted selection, so Bika's long DNS list can no longer push JM/Pixiv off the first screen.
 
 ## GitHub update checking (v0.11)
 
@@ -200,7 +215,7 @@ My → 下载 shows progress and lets the user cancel, retry, delete or open a c
 
 ## Layered back handling (v0.13)
 
-`UnifiedRoot` owns the app-level stack for overlays (`settings` → `routing` → `bika_dns`, storage/about, history, Bika settings/blocks) and for unified Search/Mine, which return to Home instead of closing the Activity. `NativeDetailScreen` handles reader-vs-detail back and the WebView source handles browser history before returning Home.
+`UnifiedRoot` owns the app-level stack for overlays (`settings` → `routing`, storage/update/about, history/favorites/downloads, Bika login) and for unified Search/Mine, which return to Home instead of closing the Activity. `NativeDetailScreen` handles reader-vs-detail back and the WebView source handles browser history before returning Home.
 
 For the full Bika source, the host checks the current Bika stack depth (`contentBackStack` when logged in, `authenticationBackStack` when logged out). A host `BackHandler` is enabled only at depth 1, so BikaApp's NavDisplay keeps priority for inner pages and the dashboard drawer; at Bika's root the host returns to unified Home. The former `bikaLaunchedFromSearch` flag and its outer unconditional handler were removed when unified login stopped switching to the full Bika tab.
 

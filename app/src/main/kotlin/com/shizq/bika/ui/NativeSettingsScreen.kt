@@ -8,6 +8,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -57,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.shizq.bika.R
 import com.shizq.bika.core.model.theme.DarkThemeConfig
+import com.shizq.bika.feature.settings.impl.DnsSettingsViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -65,7 +68,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-private fun SettingsTopBar(title: String, onBack: () -> Unit) {
+internal fun SettingsTopBar(title: String, onBack: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.background) {
         Row(
             modifier = Modifier
@@ -95,7 +98,7 @@ private fun SettingsTopBar(title: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun SettingsSection(title: String, hint: String? = null) {
+internal fun SettingsSection(title: String, hint: String? = null) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -167,6 +170,95 @@ private fun SettingsActionCard(
     }
 }
 
+/**
+ * One visual container for all three sources. Whatever controls a source has,
+ * they live inside the same tonal card, accent bar and heading treatment.
+ */
+@Composable
+private fun SourceSettingsCard(
+    title: String,
+    badge: String,
+    subtitle: String,
+    accent: Color,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 1.dp,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .width(4.dp)
+                        .height(30.dp)
+                        .background(accent, RoundedCornerShape(2.dp)),
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Surface(shape = RoundedCornerShape(7.dp), color = accent.copy(alpha = 0.15f)) {
+                            Text(
+                                badge,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = accent,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SourceSettingsLinkRow(
+    title: String,
+    subtitle: String,
+    accent: Color,
+    onClick: () -> Unit,
+    actionText: String = "打开",
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        TextButton(onClick = onClick) {
+            Text(actionText, color = accent, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
 @Composable
 private fun AccentColorPicker() {
     val selected = UnifiedRouting.accentArgb
@@ -215,7 +307,7 @@ enum class SettingsCategory(val title: String) {
     CONTENT_PRIVACY("内容与隐私"),
     CACHE_DOWNLOAD("缓存与下载"),
     NETWORK("线路与网络"),
-    SOURCES("来源专属"),
+    SOURCES("来源设置"),
     ABOUT_UPDATE("应用与关于"),
 }
 
@@ -301,7 +393,7 @@ fun NativeSettingsCenter(
                     )
                     SettingsActionCard(
                         title = "缓存与下载",
-                        subtitle = "全局缓存模式、存储与缓存、仅 Wi‑Fi 下载、并发下载\n当前：${cacheMode.label}",
+                        subtitle = "全局缓存模式、统一存储与缓存、仅 Wi‑Fi 下载、并发下载\n包含 Coil、Bika 原生下载和统一下载 · 当前：${cacheMode.label}",
                         badge = "全局",
                         badgeColor = MaterialTheme.colorScheme.primary,
                         onClick = { onCategoryChange(SettingsCategory.CACHE_DOWNLOAD) },
@@ -309,7 +401,7 @@ fun NativeSettingsCenter(
                     )
                     SettingsActionCard(
                         title = "线路与网络",
-                        subtitle = "Bika DNS、JMComic3 主机、Pixiv HibiAPI 节点\n当前 JM：${jmHost ?: "自动"} · Pixiv：$pixivHost",
+                        subtitle = "哔咔 BIKA DNS、JMComic3 主机、Pixiv HibiAPI 节点三源同级\n当前 JM：${jmHost ?: "自动"} · Pixiv：$pixivHost",
                         badge = "按来源",
                         badgeColor = MaterialTheme.colorScheme.primary,
                         onClick = { onCategoryChange(SettingsCategory.NETWORK) },
@@ -317,8 +409,8 @@ fun NativeSettingsCenter(
                     )
                     SettingsSection("来源")
                     SettingsActionCard(
-                        title = "来源专属",
-                        subtitle = "Bika 签到/列表/日志、JM 网页设置、Pixiv 网页设置\n只影响对应来源",
+                        title = "来源设置",
+                        subtitle = "哔咔 BIKA、JMComic3、Pixiv Viewer 三个同级来源\n各自账号、列表与网页设置只影响对应来源",
                         badge = "仅来源",
                         badgeColor = Color(0xFFE9548A),
                         onClick = { onCategoryChange(SettingsCategory.SOURCES) },
@@ -401,13 +493,13 @@ fun NativeSettingsCenter(
                     )
                     SettingsActionCard(
                         title = "存储与缓存",
-                        subtitle = "图片缓存 · 离线漫画",
+                        subtitle = "图片缓存 · Bika 原生下载 · 统一下载",
                         badge = "全局",
                         badgeColor = MaterialTheme.colorScheme.primary,
                         onClick = onOpenStorage,
                         actionText = "打开",
                     )
-                    SettingsSection("下载", "Bika 下载任务")
+                    SettingsSection("下载", "Bika 原生与统一下载")
                     PreferenceSwitchRow(
                         title = "仅 Wi‑Fi 下载",
                         subtitle = "同时用于 Bika 原生下载和搜索详情里的统一下载；统一详情下载未连 Wi‑Fi 时会失败并可在下载列表重试。",
@@ -425,53 +517,48 @@ fun NativeSettingsCenter(
 
                 SettingsCategory.NETWORK -> {
                     SettingsSection("各来源当前线路", "互不影响")
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    SourceSettingsCard(
+                        title = "哔咔 BIKA",
+                        badge = "DNS",
+                        subtitle = "DNS 直连与分流",
+                        accent = Color(0xFFE9548A),
                     ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                "哔咔 BIKA",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFFE9548A),
-                            )
-                            Text(
-                                "DNS 直连与分流（在分流中心内调整）",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(9.dp))
-                            Text(
-                                "JMComic3",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFFFF8A3D),
-                            )
-                            Text(
-                                jmHost ?: "自动（健康选线）",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(9.dp))
-                            Text(
-                                "Pixiv Viewer",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFF0E9BF0),
-                            )
-                            Text(
-                                pixivHost,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        Text(
+                            "在分流中心内刷新候选、测速，并自动应用最低延迟的一对 API / 图片直连 IP。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    SourceSettingsCard(
+                        title = "JMComic3",
+                        badge = "主机",
+                        subtitle = "搜索与阅读主机",
+                        accent = Color(0xFFFF8A3D),
+                    ) {
+                        Text(
+                            "当前：${jmHost ?: "自动（健康选线）"}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    SourceSettingsCard(
+                        title = "Pixiv Viewer",
+                        badge = "节点",
+                        subtitle = "HibiAPI 节点 / 图片代理",
+                        accent = Color(0xFF0E9BF0),
+                    ) {
+                        Text(
+                            "当前：$pixivHost",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     SettingsSection("调整线路", "手动选择后生效")
                     SettingsActionCard(
                         title = "线路与分流中心",
-                        subtitle = "Bika DNS 测速与分流 · JM 主机延迟 · Pixiv HibiAPI 节点测速",
+                        subtitle = "哔咔 BIKA DNS · JMComic3 主机 · Pixiv HibiAPI 节点\n三个来源同一套卡片，测速、选择与状态都在一起",
                         badge = "入口",
                         badgeColor = MaterialTheme.colorScheme.primary,
                         onClick = onOpenRouting,
@@ -479,50 +566,67 @@ fun NativeSettingsCenter(
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "测速仅作参考，不会自动切换；手动点选后按来源生效。各来源线路互不影响。",
+                        "测速仅作参考；哔咔可一键应用最低延迟，JM 与 Pixiv 手动点选后按来源生效。三个来源互不影响。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
 
                 SettingsCategory.SOURCES -> {
-                    SettingsSection("Bika BIKA", "仅 Bika 生效")
-                    PreferenceSwitchRow(
-                        title = "自动签到",
-                        subtitle = "仅 Bika 账号生效。",
-                        checked = global.autoCheckIn,
-                        onCheckedChange = prefsViewModel::setAutoCheckIn,
-                    )
-                    PreferenceSwitchRow(
-                        title = "连续下拉自动追加",
-                        subtitle = "仅 Bika 原生列表生效。",
-                        checked = global.continuousScrollEnabled,
-                        onCheckedChange = prefsViewModel::setContinuousScrollEnabled,
-                    )
-                    PreferenceSwitchRow(
-                        title = "调试日志",
-                        subtitle = "仅 Bika 原生日志生效。",
-                        checked = global.isLoggingEnabled,
-                        onCheckedChange = prefsViewModel::setLoggingEnabled,
-                    )
-                    SettingsSection("JMComic3", "仅 JM 网页生效")
-                    SettingsActionCard(
-                        title = "JM 网页专属设置",
-                        subtitle = "语言 · 图源 · 快速通道",
+                    SettingsSection("三个同级来源", "互不影响")
+                    SourceSettingsCard(
+                        title = "哔咔 BIKA",
+                        badge = "BIKA",
+                        subtitle = "仅 Bika 账号与原生列表生效",
+                        accent = Color(0xFFE9548A),
+                    ) {
+                        PreferenceSwitchRow(
+                            title = "自动签到",
+                            subtitle = "仅 Bika 账号生效。",
+                            checked = global.autoCheckIn,
+                            onCheckedChange = prefsViewModel::setAutoCheckIn,
+                        )
+                        PreferenceSwitchRow(
+                            title = "连续下拉自动追加",
+                            subtitle = "仅 Bika 原生列表生效。",
+                            checked = global.continuousScrollEnabled,
+                            onCheckedChange = prefsViewModel::setContinuousScrollEnabled,
+                        )
+                        PreferenceSwitchRow(
+                            title = "调试日志",
+                            subtitle = "仅 Bika 原生日志生效。",
+                            checked = global.isLoggingEnabled,
+                            onCheckedChange = prefsViewModel::setLoggingEnabled,
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    SourceSettingsCard(
+                        title = "JMComic3",
                         badge = "JM",
-                        badgeColor = Color(0xFFFF8A3D),
-                        onClick = onOpenJmSettings,
-                        actionText = "打开",
-                    )
-                    SettingsSection("Pixiv Viewer", "仅 Pixiv 网页生效")
-                    SettingsActionCard(
-                        title = "Pixiv 网页专属设置",
-                        subtitle = "语言 · 列表布局 · 图片画质 · 直连/AppApi · RefreshToken",
+                        subtitle = "仅 JM 网页生效",
+                        accent = Color(0xFFFF8A3D),
+                    ) {
+                        SourceSettingsLinkRow(
+                            title = "JM 网页专属设置",
+                            subtitle = "语言 · 图源 · 快速通道",
+                            accent = Color(0xFFFF8A3D),
+                            onClick = onOpenJmSettings,
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    SourceSettingsCard(
+                        title = "Pixiv Viewer",
                         badge = "Pixiv",
-                        badgeColor = Color(0xFF0E9BF0),
-                        onClick = onOpenPixivSettings,
-                        actionText = "打开",
-                    )
+                        subtitle = "仅 Pixiv 网页生效",
+                        accent = Color(0xFF0E9BF0),
+                    ) {
+                        SourceSettingsLinkRow(
+                            title = "Pixiv 网页专属设置",
+                            subtitle = "语言 · 列表布局 · 图片画质 · 直连/AppApi · RefreshToken",
+                            accent = Color(0xFF0E9BF0),
+                            onClick = onOpenPixivSettings,
+                        )
+                    }
                     Spacer(Modifier.height(8.dp))
                     Text(
                         "来源专属设置只影响对应来源，不会改动另外两个来源的偏好。",
@@ -951,16 +1055,19 @@ private fun fastestRoute(latency: Map<String, RouteLatencyUi>): Pair<String, Lon
         .minByOrNull { it.value.ms ?: Long.MAX_VALUE }
         ?.let { it.key to (it.value.ms ?: 0L) }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NativeRoutingCenter(
     onBack: () -> Unit,
     onJmHostChanged: (String?) -> Unit,
     onPixivBaseChanged: (String?) -> Unit,
-    onOpenBikaDns: () -> Unit,
+    bikaDnsViewModel: DnsSettingsViewModel = hiltViewModel(),
 ) {
     val jmAccent = Color(0xFFFF8A3D)
     val pixivAccent = Color(0xFF0E9BF0)
     val bikaAccent = Color(0xFFE9548A)
+    val bikaDnsState by bikaDnsViewModel.uiState.collectAsState()
+    val bikaCandidateCount = bikaDnsState.lines.values.sumOf { it.size }
     var jmHosts by remember { mutableStateOf<List<String>>(emptyList()) }
     var jmLoading by remember { mutableStateOf(true) }
     var selectedJm by remember { mutableStateOf(UnifiedRouting.selectedJmHost) }
@@ -973,6 +1080,9 @@ fun NativeRoutingCenter(
     var pixivLatency by remember { mutableStateOf<Map<String, RouteLatencyUi>>(emptyMap()) }
     var jmTesting by remember { mutableStateOf(false) }
     var pixivTesting by remember { mutableStateOf(false) }
+    var bikaCandidatesExpanded by remember { mutableStateOf(false) }
+    var jmCandidatesExpanded by remember { mutableStateOf(false) }
+    var pixivCandidatesExpanded by remember { mutableStateOf(false) }
 
     fun runJmLatencyTest() {
         if (jmTesting || jmHosts.isEmpty()) return
@@ -1015,136 +1125,290 @@ fun NativeRoutingCenter(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
         ) {
-            SettingsSection("哔咔 BIKA", "DNS 直连与分流")
-            Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text("原生 DNS 分流优化", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(3.dp))
+            SettingsSection("三个同级来源", "各来源独立选择")
+            Text(
+                "哔咔 BIKA、JMComic3、Pixiv Viewer 使用同一套来源卡片：当前线路、测速和候选项都在各自卡片内。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(10.dp))
+
+            val bikaLineNames = mapOf(
+                "unicom" to "联通分流线路",
+                "telecom" to "电信分流线路",
+                "mobile" to "移动分流线路",
+                "overseas" to "海外分流线路",
+            )
+            SourceSettingsCard(
+                title = "哔咔 BIKA",
+                badge = "DNS",
+                subtitle = "DNS 直连与分流 · API / 图片",
+                accent = bikaAccent,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { bikaDnsViewModel.loadAndTest() },
+                            enabled = !bikaDnsState.isFetching && !bikaDnsState.isTesting,
+                        ) {
+                            Text(if (bikaDnsState.isFetching) "获取中…" else "刷新并测速")
+                        }
+                        OutlinedButton(
+                            onClick = { bikaDnsViewModel.applyLowestLatencyIp() },
+                            enabled = !bikaDnsState.isFetching &&
+                                !bikaDnsState.isTesting &&
+                                bikaDnsState.lines.isNotEmpty(),
+                        ) {
+                            Text("应用最低延迟")
+                        }
+                        TextButton(
+                            onClick = { bikaDnsViewModel.resetToDefault() },
+                            enabled = !bikaDnsState.isFetching && !bikaDnsState.isTesting,
+                        ) {
+                            Text("恢复默认")
+                        }
+                    }
+                    if (bikaDnsState.isFetching || bikaDnsState.isTesting) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = bikaAccent,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                if (bikaDnsState.isFetching) "正在获取直连候选 IP…" else "正在测量直连 IP 握手延迟…",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    bikaDnsState.error?.let { error ->
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                        ) {
+                            Text(
+                                error,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(10.dp),
+                            )
+                        }
+                    }
                     Text(
-                        "直连 IP 测速，应用最低延迟线路。",
-                        style = MaterialTheme.typography.bodySmall,
+                        "当前生效",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(Modifier.height(6.dp))
-                    TextButton(onClick = onOpenBikaDns, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp)) {
-                        Text("哔咔 DNS 测速与分流 →", color = bikaAccent)
+                    Text(
+                        "API  ${bikaDnsState.currentApiDnsSet.joinToString(", ").ifBlank { "默认系统解析" }}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        "图片  ${bikaDnsState.currentImageDnsSet.joinToString(", ").ifBlank { "默认系统解析" }}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (bikaDnsState.lines.isEmpty() &&
+                        !bikaDnsState.isFetching &&
+                        !bikaDnsState.isTesting &&
+                        bikaDnsState.error == null
+                    ) {
+                        Text(
+                            "还没有可用的直连候选。点“刷新并测速”获取 IP 列表。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (bikaCandidateCount > 0) {
+                        TextButton(onClick = { bikaCandidatesExpanded = !bikaCandidatesExpanded }) {
+                            Text(
+                                if (bikaCandidatesExpanded) "收起候选线路" else "展开候选线路（$bikaCandidateCount 条）",
+                                color = bikaAccent,
+                            )
+                        }
+                    }
+                    if (bikaCandidatesExpanded) {
+                        bikaDnsState.lines.forEach { (lineKey, results) ->
+                            Text(
+                                bikaLineNames[lineKey.lowercase()] ?: "$lineKey 分流线路",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = bikaAccent,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                            results.forEach { result ->
+                                val latencyLabel = when (result.latency) {
+                                    null -> "待测速"
+                                    Long.MAX_VALUE -> "不可达 / 超时"
+                                    else -> "${result.latency} ms"
+                                }
+                                val domainLabel = if (result.domain == "picaapi.picacomic.com") "API" else "图片"
+                                RouteChoice(
+                                    title = result.ip,
+                                    subtitle = "$domainLabel · 握手延迟 $latencyLabel",
+                                    selected = result.isSelected,
+                                    accent = bikaAccent,
+                                    onClick = {
+                                        bikaDnsViewModel.selectIp(result.ip, result.domain, result.lineName)
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            SettingsSection("JMComic3", if (jmLoading) "正在读取线路…" else "${jmHosts.size} 条候选")
-            if (jmLoading) {
-                Row(modifier = Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = jmAccent)
-                    Spacer(Modifier.width(10.dp))
-                    Text("正在读取 JM 主机列表…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedButton(onClick = { runJmLatencyTest() }, enabled = !jmTesting && jmHosts.isNotEmpty()) {
-                        Text(if (jmTesting) "测速中…" else "测试全部线路延迟")
+            Spacer(Modifier.height(10.dp))
+            SourceSettingsCard(
+                title = "JMComic3",
+                badge = "主机",
+                subtitle = if (jmLoading) "正在读取线路…" else "${jmHosts.size} 条候选 · 搜索与阅读主机",
+                accent = jmAccent,
+            ) {
+                if (jmLoading) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = jmAccent)
+                        Spacer(Modifier.width(10.dp))
+                        Text("正在读取 JM 主机列表…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    val best = fastestRoute(jmLatency)
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = { runJmLatencyTest() }, enabled = !jmTesting && jmHosts.isNotEmpty()) {
+                            Text(if (jmTesting) "测速中…" else "测试全部线路延迟")
+                        }
+                        val best = fastestRoute(jmLatency)
+                        if (best != null) {
+                            Text(
+                                "最快 ${best.first} · ${best.second} ms",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(
+                            "当前选择  ${selectedJm ?: "自动选择"}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (jmHosts.isNotEmpty()) {
+                            TextButton(onClick = { jmCandidatesExpanded = !jmCandidatesExpanded }) {
+                                Text(
+                                    if (jmCandidatesExpanded) "收起候选线路" else "展开候选线路（${jmHosts.size} 条）",
+                                    color = jmAccent,
+                                )
+                            }
+                        }
+                        if (jmCandidatesExpanded) {
+                            RouteChoice(
+                                title = "自动选择",
+                                subtitle = "按健康度和最近延迟自动选线，坏线短暂跳过",
+                                selected = selectedJm == null,
+                                accent = jmAccent,
+                                onClick = {
+                                    selectedJm = null
+                                    UnifiedRouting.setSelectedJmHost(null)
+                                    onJmHostChanged(null)
+                                },
+                            )
+                            jmHosts.forEach { host ->
+                                RouteChoice(
+                                    title = host,
+                                    subtitle = buildString {
+                                        append(if (host == "www.cdnbtd.net") "线路 1" else "JM 搜索与阅读主机")
+                                        jmLatency[host]?.let { append(" · ${it.label}") }
+                                    },
+                                    selected = selectedJm == host,
+                                    accent = jmAccent,
+                                    onClick = {
+                                        selectedJm = host
+                                        UnifiedRouting.setSelectedJmHost(host)
+                                        onJmHostChanged(host)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            SourceSettingsCard(
+                title = "Pixiv Viewer",
+                badge = "节点",
+                subtitle = "${pixivBases.size} 个节点 · HibiAPI / 图片代理",
+                accent = pixivAccent,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = { runPixivLatencyTest() }, enabled = !pixivTesting && pixivBases.isNotEmpty()) {
+                        Text(if (pixivTesting) "测速中…" else "测试全部线路延迟")
+                    }
+                    val best = fastestRoute(pixivLatency)
                     if (best != null) {
                         Text(
-                            "最快 ${best.first} · ${best.second} ms",
+                            "最快 ${runCatching { Uri.parse(best.first).host }.getOrNull() ?: best.first} · ${best.second} ms",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
                         )
                     }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    RouteChoice(
-                        title = "自动选择",
-                        subtitle = "按健康度和最近延迟自动选线，坏线短暂跳过",
-                        selected = selectedJm == null,
-                        accent = jmAccent,
-                        onClick = {
-                            selectedJm = null
-                            UnifiedRouting.setSelectedJmHost(null)
-                            onJmHostChanged(null)
-                        },
-                    )
-                    jmHosts.forEach { host ->
-                        RouteChoice(
-                            title = host,
-                            subtitle = buildString {
-                                append(if (host == "www.cdnbtd.net") "线路 1" else "JM 搜索与阅读主机")
-                                jmLatency[host]?.let { append(" · ${it.label}") }
-                            },
-                            selected = selectedJm == host,
-                            accent = jmAccent,
-                            onClick = {
-                                selectedJm = host
-                                UnifiedRouting.setSelectedJmHost(host)
-                                onJmHostChanged(host)
-                            },
-                        )
-                    }
-                }
-            }
-
-            SettingsSection("Pixiv Viewer", "HibiAPI 节点 / 图片代理")
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedButton(onClick = { runPixivLatencyTest() }, enabled = !pixivTesting && pixivBases.isNotEmpty()) {
-                    Text(if (pixivTesting) "测速中…" else "测试全部线路延迟")
-                }
-                val best = fastestRoute(pixivLatency)
-                if (best != null) {
                     Text(
-                        "最快 ${runCatching { Uri.parse(best.first).host }.getOrNull() ?: best.first} · ${best.second} ms",
-                        style = MaterialTheme.typography.labelSmall,
+                        "当前选择  ${selectedPixiv ?: "自动选择"}",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
                     )
-                }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                RouteChoice(
-                    title = "自动选择",
-                    subtitle = "按节点列表顺序尝试，直到返回可用结果",
-                    selected = selectedPixiv == null,
-                    accent = pixivAccent,
-                    onClick = {
-                        selectedPixiv = null
-                        UnifiedRouting.setSelectedPixivBase(null)
-                        onPixivBaseChanged(null)
-                    },
-                )
-                pixivBases.forEach { base ->
-                    val host = runCatching { Uri.parse(base).host }.getOrNull() ?: base
-                    RouteChoice(
-                        title = host,
-                        subtitle = buildString {
-                            append(base)
-                            pixivLatency[base]?.let { append(" · ${it.label}") }
-                        },
-                        selected = selectedPixiv == base,
-                        accent = pixivAccent,
-                        onClick = {
-                            selectedPixiv = base
-                            UnifiedRouting.setSelectedPixivBase(base)
-                            onPixivBaseChanged(base)
-                        },
-                    )
+                    if (pixivBases.isNotEmpty()) {
+                        TextButton(onClick = { pixivCandidatesExpanded = !pixivCandidatesExpanded }) {
+                            Text(
+                                if (pixivCandidatesExpanded) "收起候选线路" else "展开候选线路（${pixivBases.size} 条）",
+                                color = pixivAccent,
+                            )
+                        }
+                    }
+                    if (pixivCandidatesExpanded) {
+                        RouteChoice(
+                            title = "自动选择",
+                            subtitle = "按节点列表顺序尝试，直到返回可用结果",
+                            selected = selectedPixiv == null,
+                            accent = pixivAccent,
+                            onClick = {
+                                selectedPixiv = null
+                                UnifiedRouting.setSelectedPixivBase(null)
+                                onPixivBaseChanged(null)
+                            },
+                        )
+                        pixivBases.forEach { base ->
+                            val host = runCatching { Uri.parse(base).host }.getOrNull() ?: base
+                            RouteChoice(
+                                title = host,
+                                subtitle = buildString {
+                                    append(base)
+                                    pixivLatency[base]?.let { append(" · ${it.label}") }
+                                },
+                                selected = selectedPixiv == base,
+                                accent = pixivAccent,
+                                onClick = {
+                                    selectedPixiv = base
+                                    UnifiedRouting.setSelectedPixivBase(base)
+                                    onPixivBaseChanged(base)
+                                },
+                            )
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(12.dp))
             Text(
-                "测速为单次真实搜索延迟（含 TLS 与解析），结果仅供参考，不会自动切换；手动点选线路后生效。",
+                "测速结果仅供参考，各来源分别生效、互不影响。哔咔可一键应用最低延迟；JM 与 Pixiv 在测速后手动点选。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

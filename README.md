@@ -65,6 +65,7 @@
 - **原生内容首页（v0.13.0-beta.1）**：首页顶部是品牌和搜索，下面是三来源混合的“今日推荐”大图轮播，再往下是各来源栏目——Pixiv 日榜、JMComic3 随机推荐、Bika 周榜（仅登录后加载）。未登录时不请求 Bika 的登录接口，而是显示“登录后加载周榜与随机推荐”；原版完整应用入口仍在首页最下方。新的扁平主题、8 个主题色和阅读时自动隐藏控件/系统栏也已加入。
 - **标签筛选与保存搜索（本地开发版）**：详情页标签点击弹出“添加到当前搜索 / 排除这个标签 / 全新搜索”；排除芯片单独标注，多芯片和排除条件可以保存为命名搜索，并在搜索首页一键打开；从详情添加、排除或新建搜索后提供撤销提示。搜索历史仍只保存单关键词。
 - **本机收藏与统一下载（本地开发版）**：详情页标题信息下方的同一排操作里是“收藏 / 下载”（Bika 下载当前选中章节，JM/Pixiv 下载整部作品；Pixiv 下载跟随当前标准/原图切换），顶部和底部不再分别放收藏和下载。我的 → 收藏支持按来源筛选，并在有观看历史时显示“继续阅读”进度；我的 → 下载支持按来源筛选、查看进度/完成状态、取消/重试/删除并离线阅读。文件保存在应用私有目录；下载队列在应用进程存活时运行，被系统结束后下次启动会继续未完成任务。“仅 Wi‑Fi / 最大并发章节数”现在同时作用于 Bika 原生下载和统一详情下载；统一详情下载开启仅 Wi‑Fi 且当前不在 Wi‑Fi 时会失败，可在下载列表重试。Bika 页面读取和图片下载共用 Bika 原生的图片客户端、DirectDns 和同一份备用图床表，会自动回退到可用线路，不再在 UI 层另建一套手动线路。
+- **统一存储、来源与分流界面（本地开发版）**：设置中心 → 缓存与下载 → 存储与缓存改为三原色原生页面，统一显示 Coil 图片缓存、Bika 原生下载和统一下载的体积、数量与条目，支持按项、按来源以及清理全部下载（均有确认）；清理图片缓存不影响收藏和离线文件。设置里的来源入口改为 Bika、JMComic3、Pixiv Viewer 三张同级来源卡。线路与分流页也使用同一套来源卡，Bika 的 DNS 候选、测速、最低延迟应用和恢复默认直接内嵌，不再跳转旧 DNS 页面；三个来源的候选列表默认收起，当前选择与操作按钮保持在同一视觉层级。主页下拉刷新会给每个来源设置上限（Bika 8 秒、其余来源 10 秒）；Bika 周榜与随机推荐并发取数并优先周榜，失败来源保留旧栏目并给出提示，刷新指示器在成功、失败或取消时都会复位。
 - **Bika 不再从日常流程跳进原生应用（v0.13.0-beta.1）**：首页“去登录”和搜索“去哔咔登录”现在打开三原色内的 Bika 登录叠层（复用 Bika 登录/注册状态机），登录成功或取消都回到原页面；设置里退出登录也留在统一设置。完整原生 Bika 仍保留为明确入口（首页底部“来源与完整应用 → 哔咔 BIKA”和来源切换菜单）。
 - **JM 封面与线路健康（v0.13.0-beta.1）**：封面按 JM `/setting` 返回的图片主机和 `/media/albums/{id}_3x4.jpg?v=…` 动态拼出并真实探测可用主机；记住上次成功线路和延迟，失败主机冷却后跳过，图片失败会重试并换线。
 - **会话与返回修复（v0.13.0-beta.1）**：匿名 401 不再清除登录态；Bika 本地记住密码时可在会话失效后自动恢复一次，主动退出后不循环。Bika 根页、统一搜索、我的、设置叠层、详情/阅读器的系统返回都按层级回退，不再从 Bika 根页直接退出应用。
@@ -73,8 +74,8 @@
 - **界面精简（v0.11.1）**：搜索页顶部只留搜索框，去掉大标题、副标题和说明卡片；结果页去掉重复的查询标题/统计行，直接显示紧凑来源标签和更大的封面网格。待搜索时只保留最近搜索与关键词快捷标签；底栏更矮，首页/我的/历史/详情移除无意义的长说明，保留必要的步骤提示与陌生功能说明（内容偏好、更新、线路测速等）。
 - **分段加载搜索结果**：不再把每个来源截断在 30 条。每个来源先载入第一批；继续下滑接近底部会自动取下一段，也可点列表底部的「加载更多」。Bika / JMComic3 / Pixiv 各自翻页、互不阻塞；已载入的卡片会保留，某一段失败时可单独重试，重复作品按 id 去重。
 - **应用内检查更新**：`设置中心 → 更新 → 检查更新` 读取 GitHub Releases（无需登录），把标签版本与本机 `SANYUANSE_VERSION` 做语义版本比较；有新版本时可打开发布页，或直接打开匹配本机 ABI 的 APK 下载链接。不会静默下载或安装。
-- **清理缓存与存储**：`设置中心 → 存储与缓存 → 清理缓存与离线内容` 复用 Bika 原生存储管理：查看并清空 Coil 图片缓存、查看离线漫画占用并删除已下载内容；每次进入都会重新读取真实占用。
-- **线路延迟测试**：`线路与分流中心` 里可一键并发测试全部 JMComic3 主机与 Pixiv HibiAPI 节点的真实端到端延迟，逐条显示毫秒数或超时/不可用，并给出当前最快线路提示；哔咔的直连 IP 延迟测试从同一页进入原生 DNS 设置。测速结果仅供参考，不会自动切换线路。
+- **清理缓存与存储**：`设置中心 → 缓存与下载 → 存储与缓存` 是三原色原生统一存储页，而不是 Bika 旧存储页：汇总 Coil 图片缓存、Bika 原生下载和统一下载，显示各自体积和条目；可清空 Coil 缓存、删除单个下载、清理某个来源的全部下载或清理全部下载（均需确认）。页面说明只影响缓存和离线文件，不影响收藏、历史或账号。
+- **线路延迟测试**：`线路与分流中心` 把 Bika DNS 直连、JMComic3 主机和 Pixiv HibiAPI 节点放进同一套来源卡。JM/Pixiv 可一键并发测试全部候选的真实端到端延迟，Bika 可刷新候选并测量直连 IP 握手延迟、显式应用最低延迟或恢复默认；三个来源的候选列表均默认收起，当前线路始终可见。测速仅供参考；除 Bika 的“应用最低延迟”外不会自动切换线路。
 
 ---
 
@@ -140,13 +141,14 @@ Sanyuanse 是在 **DeepSeek Harness** 中借助 DeepSeek 驱动的编码智能�
   - the former 10/20/30 result cap is replaced by segmented loading (v0.11); loaded card counts and server totals are shown per source;
   - **Bika content preference**: edit the shared Bika blocked-tag list natively (add/remove chips). Those tags are applied to unified Bika search results and remain the same list used by Bika's own feeds;
   - **Pixiv content preferences**: R-18 / R-18G / AI-generated visibility with age confirmation for restricted switches, plus native tag blacklist and artist-ID blacklist fields. The same preferences are applied to native Pixiv search and mirrored into the bundled viewer's own local-storage keys when it is open;
-  - **Bika local settings (v0.13)**: `更多哔咔本地设置` opens Bika's local settings inside a unified overlay without requiring login or the full app (night mode, font size, screenshot protection, download limits and logs). Its DNS and blocked-tag entries also stay in unified overlays.
+  - **Bika local settings (full source only)**: Bika's own night mode, font size, screenshot protection, download limits, logs, DNS and blocked-tag screens remain available inside the full Bika source. In the unified shell, the shared controls and the embedded Bika DNS card live in the native settings centre.
 - **Routing centre** (`设置中心 → 线路与分流中心`):
+  - all three sources share the same `SourceSettingsCard` layout, current-selection summary, action row and collapsed candidate list;
   - JM host list (auto or manual, persisted, used by native search/detail/pages and synced to the WebView);
   - Pixiv HibiAPI node list (auto or manual, persisted, used by native search/detail and synced to the WebView);
-  - Bika DNS direct/split-routing settings rendered in the unified `bika_dns` overlay, available without login or entering full Bika;
-  - **one-shot latency tests (v0.11)**: one real search request per candidate JM host / Pixiv node is sent concurrently; each row shows milliseconds or timeout/unavailable and the fastest successful line is highlighted as a text hint. It never switches routes automatically.
-- **Bika storage manager (v0.11)**: `设置中心 → 存储与缓存` opens Bika's native storage screen inside the unified shell; shows live Coil image cache size and offline download sizes, clears the image cache, and deletes individual offline comic downloads.
+  - Bika DNS direct/split-routing is embedded in its own source card: refresh/test candidates, apply the lowest-latency paired API/image IPs, restore defaults, or manually choose an IP. It no longer jumps to Bika's old DNS screen from the unified routing centre;
+  - **one-shot latency tests (v0.11, embedded Bika DNS since local UI-parity build)**: one real request per candidate JM host / Pixiv node is sent concurrently; each row shows milliseconds or timeout/unavailable and the fastest successful line is highlighted as a text hint. Bika's own action explicitly applies its lowest-latency pair; JM/Pixiv still only advise, never switch routes automatically.
+- **Unified storage centre (local UI-parity build)**: `设置中心 → 缓存与下载 → 存储与缓存` opens the app-level native `UnifiedStorageScreen`; it combines Coil cache, Bika's native download tasks and `UnifiedDownloads` page files in one overview and lets each group or individual task be removed after confirmation. The old Bika `StorageManagerScreen` remains only for the full Bika app.
 - **GitHub update checker (v0.11, beta-aware since v0.13)**: `设置中心 → 更新` compares the app version with the latest GitHub Release, shows release notes excerpt and device ABI, and opens the GitHub release page or matching APK asset in the browser. Version ordering now follows `alpha < beta < rc < stable` and numeric beta identifiers (`beta.2 < beta.10`). No token, no silent install.
 - **Pure tricolor launcher icon (v0.9.0-alpha, kept in v0.10)**: radial clock-style 120° thirds (12/4/8 o’clock) in red/yellow/blue with only the three colours and thin cream separators. The launcher, round icon, adaptive layers and splash mark contain no upstream source-logo artwork. **Inside the app**, the original Bika / JMComic3 / Pixiv Viewer icons are shown on the source hub, native detail pages and unified history rows to identify each app/source; they are not used as the Sanyuanse launcher identity. Those names and logo artwork remain the property of their respective owners; this is an unofficial project with no endorsement.
 - **In-app declaration screen (v0.6.0-alpha)**: 我的 → 关于 card / 设置中心 → 关于与开源声明; includes hobby/non-commercial/unofficial statement, source/license credits, DeepSeek human–AI collaboration disclosure, adult-content notice and clickable upstream links.
@@ -158,7 +160,7 @@ Sanyuanse 是在 **DeepSeek Harness** 中借助 DeepSeek 驱动的编码智能�
 
 - Bika's unified detail is reading-focused: source-account likes, favourites and comments remain in Bika's full native source tab. Local favourites and downloads are separate unified features and do not sync with Bika's account favourites.
 - JM's cross-cutting native preference is currently routing/host selection. Its web language, dark mode and dynamic image-source settings are source-page appearance/transport controls and are not duplicated in native settings yet; Pixiv's language/proxy/quality controls likewise stay source-specific.
-- Routing centre now has one-shot latency tests for JM hosts and Pixiv nodes (Bika's native DNS page has its own IP tests), but it does not automatically switch to the fastest line: manual selection plus ordered fallback remain.
+- Routing centre now embeds Bika's DNS direct-IP tests in the same source-card layout as JM hosts and Pixiv nodes. Bika can explicitly apply its lowest-latency pair; JM/Pixiv one-shot tests still only advise, so manual selection plus ordered fallback remain for those two sources.
 - **Cross-source search-term synchronization is planned, not in this beta**: the offline dictionary maps a canonical title to each source's own query language, but it does not yet share one unified query state across the three source pages.
 - **Unified local data is device-only**: watch history (latest 100 works), local favourites (latest 500) and the unified download queue live on this device and are not synced across devices. Downloads are stored in app-private storage and can be deleted per item from 我的 → 下载; there is no CBZ export, folder/category management for favourites, or WorkManager/foreground-service queue yet. If Android kills the app process, pending tasks resume on the next app launch.
 - Pixiv novels are not part of the native reader yet; native image viewer has no pinch-zoom/save.
@@ -203,6 +205,7 @@ Most Sanyuanse-specific code lives in `app/src/main/kotlin/com/shizq/bika/ui/`:
 |---|---|
 | `UnifiedRoot.kt` | App-level scaffold, tabs, persistent WebViews, native overlays, settings/routing entry points |
 | `UnifiedHomeViewModel.kt` / `UnifiedHomeScreen.kt` | Native home feed: mixed hero, Pixiv/JM/Bika shelves, login hint and failure retry |
+| `UnifiedStorageScreen.kt` | App-level native storage centre: Coil cache, Bika native downloads and unified downloads with confirmed cleanup actions |
 | `BikaLoginOverlay.kt` | Bika login/registration flow hosted inside the unified shell without mounting the full Bika content graph |
 | `UnifiedSearchViewModel.kt` | Concurrent three-source search orchestration, per-source state, retry and search-history state |
 | `UnifiedPreferencesViewModel.kt` | Bridges Bika's persisted blocked-tag list into the unified native UI |
@@ -214,7 +217,7 @@ Most Sanyuanse-specific code lives in `app/src/main/kotlin/com/shizq/bika/ui/`:
 | `JmPageLoader.kt` | Native JM page download and slice-rearrangement decoder |
 | `UnifiedRouting.kt` | Unified-shell preferences (routing choices, theme accent, search history, reader mode/dim/auto-speed/progress, Bika/Pixiv display filters and block lists) |
 | `JmRouteHealth.kt` | Remembers successful JM hosts/latency, orders healthy routes and cools failed hosts down |
-| `NativeSettingsScreen.kt` | Native settings hub: routing centre, storage, Bika local settings, Bika/Pixiv content preferences, updates, About/Legal |
+| `NativeSettingsScreen.kt` | Native settings hub: three-source settings cards, embedded routing/DNS centre, content preferences, updates, About/Legal |
 
 Sanyuanse-specific modifications to upstream Bika are intentionally small: `MainActivity.kt`, `BikaApp.kt`, manifest/resources, plus the files above. This initial public snapshot is based on upstream tag `v1.11.28`; compare it against that tag in a fresh upstream checkout to see the exact delta. Subsequent Sanyuanse changes are in `git log`.
 
