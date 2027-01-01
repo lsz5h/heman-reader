@@ -7,6 +7,8 @@
 **一个原生 Android 外壳里的三源漫画 / 插画阅读器**<br>
 **One native Android reader for Bika, JMComic3 and Pixiv.**
 
+统一发现与榜单 · 按来源生效的搜索筛选 · 作者/汉化组芯片 · 本机收藏 / 下载 / 离线阅读
+
 [![release](https://img.shields.io/github/v/release/lsz5h/sanyuanse?include_prereleases&label=release&color=orange)](https://github.com/lsz5h/sanyuanse/releases)
 [![downloads](https://img.shields.io/github/downloads/lsz5h/sanyuanse/total?label=downloads&color=brightgreen)](https://github.com/lsz5h/sanyuanse/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/lsz5h/sanyuanse/android-ci.yml?branch=main&label=CI)](https://github.com/lsz5h/sanyuanse/actions/workflows/android-ci.yml)
@@ -49,12 +51,12 @@
 ## Screenshots · 截图
 
 <p align="center">
-  <img src="docs/assets/screenshots/home.png" width="240" alt="Compact Sanyuanse home screen with the three content sources">
   <img src="docs/assets/screenshots/search.png" width="240" alt="Search type-ahead: typing frieren shows 葬送的芙莉莲 candidates">
-  <img src="docs/assets/screenshots/mine.png" width="240" alt="Compact Mine screen with history, settings and about entries">
+  <img src="docs/assets/screenshots/sources.png" width="240" alt="Source settings with Bika, JMComic3 and Pixiv Viewer cards">
+  <img src="docs/assets/screenshots/settings.png" width="240" alt="Settings center with appearance, privacy, cache and downloads, routing and source entries">
 </p>
 
-<sub>这三张截图拍摄自 v0.12.0 的界面，v0.13 已改为扁平主题和新版原生首页，以实际 APK 为准。应用内展示的来源名称与图标归各自权利人所有，仅用于识别。</sub>
+<sub>这三张截图来自 v0.14.0-beta.1 开发版；应用内展示的来源名称与图标归各自权利人所有，仅用于识别。</sub>
 
 ---
 
@@ -66,7 +68,7 @@
 - **三源统一发现页（v0.14.0-beta.1）**：底部导航新增“发现”。三个来源使用同一套来源标签、榜单/频道切换和作品网格，点作品仍进入统一原生详情。Bika 有日榜/周榜/月榜，以及推荐、最近更新、随机和内置频道；JM 有周排行/月排行/总排行、分类和热门标签；Pixiv 有日榜/周榜/月榜/男性向榜和热门标签。Bika 的榜单与频道需要登录（未登录会直接显示登录提示，不发匿名请求）；JM/Pixiv 不依赖 Bika 账号。频道横向滚动位置在切换来源或榜单/频道时会回到开头。
 - **搜索语义与结构化筛选（v0.14.0-beta.1）**：语言（中文/汉化/chinese 等）只作用于 Bika 与 JM，按标题、标签、作者、汉化组等文本匹配；“无码/无修正”“全彩”等按别名匹配并保留各来源的本地化查询（如 Pixiv 的 フルカラー）。详情页的作者与汉化组可点击生成“作者”“汉化组”芯片，添加、排除、全新搜索都只作用于对应来源及其专用字段。单独搜索“中文”或某个汉化组时也会在本地校验字段，不再把来源的模糊搜索结果直接当作命中；不适用于当前来源的标签页会提示“当前筛选不适用于 …”。旧保存搜索里的“中文”标签会在读取时升级为新的语言筛选。
 - **空结果处理与来源标识（v0.14.0-beta.1）**：搜索结果为空时显示通用提示、原始结果被附加条件过滤的数量，并列出可移除的筛选芯片与重试入口，不再只针对“中文”判断。漫画阅读器的加载页与顶栏统一显示“哔咔 BIKA / JMComic3 / Pixiv Viewer”，Bika 漫画不再先闪现 JMComic3。
-- **界面精简与品牌开屏（v0.14.0-beta.1）**：发现页、来源设置、线路分流、存储与缓存、阅读设置中重复或过长的说明文案已删除或缩短。首页品牌图标改为三色风车 mark，启动器图标、系统启动背景与 Compose 启动画面统一使用该图形、中性浅/深背景和“三原色”标题。
+- **界面精简与品牌开屏（v0.14.0-beta.1）**：发现页、来源设置、线路分流、存储与缓存、阅读设置中重复或过长的说明文案已删除或缩短。首页品牌图标改为三色风车 mark；系统启动图标与 Compose 开机画面也使用该图形、中性浅/深背景和“三原色”标题，桌面启动器图标仍是原来的纯三色三等分图形。
 - **标签筛选与保存搜索（v0.14.0-beta.1）**：详情页标签点击弹出“添加到当前搜索 / 排除这个标签 / 全新搜索”；排除芯片单独标注，多芯片和排除条件可以保存为命名搜索，并在搜索首页一键打开；从详情添加、排除或新建搜索后提供撤销提示。搜索历史仍只保存单关键词。
 - **本机收藏与统一下载（v0.14.0-beta.1）**：详情页标题信息下方的同一排操作里是“收藏 / 下载”（Bika 下载当前选中章节，JM/Pixiv 下载整部作品；Pixiv 下载跟随当前标准/原图切换），顶部和底部不再分别放收藏和下载。我的 → 收藏支持按来源筛选，并在有观看历史时显示“继续阅读”进度；我的 → 下载支持按来源筛选、查看进度/完成状态、取消/重试/删除并离线阅读。文件保存在应用私有目录；下载队列在应用进程存活时运行，被系统结束后下次启动会继续未完成任务。“仅 Wi‑Fi / 最大并发章节数”现在同时作用于 Bika 原生下载和统一详情下载；统一详情下载开启仅 Wi‑Fi 且当前不在 Wi‑Fi 时会失败，可在下载列表重试。Bika 页面读取和图片下载共用 Bika 原生的图片客户端、DirectDns 和同一份备用图床表，会自动回退到可用线路，不再在 UI 层另建一套手动线路。
 - **统一存储、来源与分流界面（v0.14.0-beta.1）**：设置中心 → 缓存与下载 → 存储与缓存改为三原色原生页面，统一显示 Coil 图片缓存、Bika 原生下载和统一下载的体积、数量与条目，支持按项、按来源以及清理全部下载（均有确认）；清理图片缓存不影响收藏和离线文件。设置里的来源入口改为 Bika、JMComic3、Pixiv Viewer 三张同级来源卡。线路与分流页也使用同一套来源卡，Bika 的 DNS 候选、测速、最低延迟应用和恢复默认直接内嵌，不再跳转旧 DNS 页面；三个来源的候选列表默认收起，当前选择与操作按钮保持在同一视觉层级。主页下拉刷新会给每个来源设置上限（Bika 8 秒、其余来源 10 秒）；Bika 周榜与随机推荐并发取数并优先周榜，失败来源保留旧栏目并给出提示，刷新指示器在成功、失败或取消时都会复位。
@@ -248,7 +250,7 @@ This repository is **not** a redistribution of the three full apps. In particula
 
 ## Clean public developer preview (v0.14.0-beta.1)
 
-The current development binary is attached to [Releases · v0.14.0-beta.1](https://github.com/lsz5h/sanyuanse/releases/tag/v0.14.0-beta.1). It is built by the Gradle **release** variant on a NAS from this public source only, then signed with the dedicated Sanyuanse release key. The launcher identity remains original tricolor artwork; original Bika/JMComic3/Pixiv Viewer icons appear only inside the app for source recognition. No third-party web bundles are included. This release is published as a pre-release; the `beta.1` tag marks it as a development build — physical-device verification, authenticated Bika paths, fuller native settings adapters and Pixiv novels remain open work. The earlier v0.9.0-alpha release temporarily used custom in-app badges; v0.10 restored the original in-app icons and v0.11.1 keeps that branding.
+The current development binary is attached to [Releases · v0.14.0-beta.1](https://github.com/lsz5h/sanyuanse/releases/tag/v0.14.0-beta.1). It is built by the Gradle **release** variant on a NAS from this public source only, then signed with the dedicated Sanyuanse release key. The launcher identity remains original tricolor artwork; original Bika/JMComic3/Pixiv Viewer icons appear only inside the app for source recognition. No third-party web bundles are included. This release is published as the latest GitHub release (same convention as v0.13.0-beta.1); the `beta.1` tag marks it as a development build — physical-device verification, authenticated Bika paths, fuller native settings adapters and Pixiv novels remain open work. The earlier v0.9.0-alpha release temporarily used custom in-app badges; v0.10 restored the original in-app icons and v0.11.1 keeps that branding.
 
 | Asset | ABI | Size | SHA-256 |
 |---|---|---:|---|

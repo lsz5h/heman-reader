@@ -8,7 +8,7 @@ This is an early source repository. Versions before `v0.4.2-alpha` were develope
 
 **Release status**
 
-- Second `beta` tag and still a development build: `versionCode` 86 → **87**, `SANYUANSE_VERSION` `v0.13.0-beta.1` → **`v0.14.0-beta.1`** (upstream `versionName` stays 1.11.28 for package/display continuity). Published as a GitHub **pre-release**; the public download is the **clean** release build without JMComic3/Pixiv Viewer web bundles.
+- Second `beta` tag and still a development build: `versionCode` 86 → **87**, `SANYUANSE_VERSION` `v0.13.0-beta.1` → **`v0.14.0-beta.1`** (upstream `versionName` stays 1.11.28 for package/display continuity). Published as the latest GitHub release (same convention as previous alpha/beta builds); the public download is the **clean** release build without JMComic3/Pixiv Viewer web bundles.
 - This release collects everything merged since `v0.13.0-beta.1`: unified three-source discovery, tag/saved searches, local favourites/downloads/offline reading, a larger offline dictionary and type-ahead, unified storage/source/routing pages, Bika image/DirectDns fallback, and the user-feedback fixes for search semantics, reader labels, redundant copy and launch branding.
 
 **Source-scoped search semantics**
@@ -36,7 +36,7 @@ This is an early source repository. Versions before `v0.4.2-alpha` were develope
 
 - The shared manga reader and loading state now use the same source label (`哔咔 BIKA`, `JMComic3`, `Pixiv Viewer`); Bika manga no longer flashes `JMComic3`. Reader-settings intro copy was removed.
 - Pixiv illustration results open the native image-pager detail with title, artist, tags and description in one page; Pixiv manga keeps the shared reader. Bika chapter selection/resume, JM route health and reader progress remain.
-- New cream-backed tricolor pinwheel mark replaces the 汉字“三” brand icon on Home/launcher, with neutral `splash_light`/`splash_dark` system backgrounds and a short Compose launch overlay (mark, 三原色 title, source line). Repeated or overlong copy was removed from Discover, source settings, routing, storage/cache and reader settings.
+- New cream-backed tricolor pinwheel mark replaces the 汉字“三” brand icon on Home and is used by the system/Compose launch screens, with neutral `splash_light`/`splash_dark` system backgrounds and a short Compose launch overlay (mark, 三原色 title, source line). The desktop launcher icon remains the earlier pure-tricolor clock-style mark. Repeated or overlong copy was removed from Discover, source settings, routing, storage/cache and reader settings.
 
 **Verification**
 
