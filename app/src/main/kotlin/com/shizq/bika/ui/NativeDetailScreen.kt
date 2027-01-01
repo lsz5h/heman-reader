@@ -1,5 +1,8 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.shizq.bika.ui
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -36,10 +39,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,6 +66,7 @@ import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,9 +87,32 @@ private val ReaderBackground = Color(0xFF0E0E10)
 fun NativeDetailScreen(
     item: UnifiedSearchItem,
     onBack: () -> Unit,
-    onSearchTag: (String) -> Unit,
+    hasCurrentSearch: Boolean,
+    onTagAction: (String, DetailTagAction) -> Unit,
     viewModel: NativeDetailViewModel = hiltViewModel(),
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pendingTag by remember { mutableStateOf<String?>(null) }
+    var downloadBusy by remember { mutableStateOf(false) }
+    val isFavorite = UnifiedFavorites.isFavorite(item.source, item.id)
+    fun toggleFavorite() {
+        val nowFavorite = UnifiedFavorites.toggle(item)
+        Toast.makeText(
+            context,
+            if (nowFavorite) "已收藏到本机" else "已取消收藏",
+            Toast.LENGTH_SHORT,
+        ).show()
+    }
+    fun startDownload(chapterOrder: Int?, useOriginal: Boolean = false) {
+        if (downloadBusy) return
+        downloadBusy = true
+        scope.launch {
+            val message = viewModel.enqueueDownload(item, chapterOrder, useOriginal)
+            downloadBusy = false
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+    }
     var selectedBikaChapterOrder by rememberSaveable(item.source.name, item.id, item.resumeChapterOrder) {
         mutableIntStateOf(item.resumeChapterOrder ?: 0)
     }
@@ -120,7 +152,12 @@ fun NativeDetailScreen(
                         actionLabel = if (resumePage > 1) "继续阅读 · 上次到第 $resumePage 页" else "原生漫画阅读 · 开始取页",
                         onAction = { viewModel.openReader(item) },
                         onBack = onBack,
-                        onSearchTag = onSearchTag,
+                        onSearchTag = { pendingTag = it },
+                        isFavorite = isFavorite,
+                        onToggleFavorite = { toggleFavorite() },
+                        onDownload = { startDownload(null) },
+                        downloadLabel = "下载本作",
+                        downloadBusy = downloadBusy,
                     )
                 }
                 is NativeDetailState.Pixiv -> {
@@ -130,7 +167,11 @@ fun NativeDetailScreen(
                             detail = d,
                             fallbackCoverUrl = item.coverUrl,
                             onBack = onBack,
-                            onSearchTag = onSearchTag,
+                            onSearchTag = { pendingTag = it },
+                            isFavorite = isFavorite,
+                            onToggleFavorite = { toggleFavorite() },
+                            onDownload = { useOriginal -> startDownload(null, useOriginal) },
+                            downloadBusy = downloadBusy,
                         )
                     } else {
                         val resumePage = UnifiedRouting.readerProgress("pixiv:${item.id}")
@@ -152,7 +193,12 @@ fun NativeDetailScreen(
                             },
                             onAction = { viewModel.openReader(item) },
                             onBack = onBack,
-                            onSearchTag = onSearchTag,
+                            onSearchTag = { pendingTag = it },
+                            isFavorite = isFavorite,
+                            onToggleFavorite = { toggleFavorite() },
+                            onDownload = { startDownload(null) },
+                            downloadLabel = "下载本作",
+                            downloadBusy = downloadBusy,
                         )
                     }
                 }
@@ -195,7 +241,15 @@ fun NativeDetailScreen(
                             }
                         },
                         onBack = onBack,
-                        onSearchTag = onSearchTag,
+                        onSearchTag = { pendingTag = it },
+                        isFavorite = isFavorite,
+                        onToggleFavorite = { toggleFavorite() },
+                        onDownload = {
+                            if (selectedChapter != null) startDownload(selectedChapter.order)
+                        },
+                        downloadLabel = "下载本话",
+                        downloadBusy = downloadBusy,
+                        downloadEnabled = selectedChapter != null,
                     )
                 }
             }
@@ -226,6 +280,17 @@ fun NativeDetailScreen(
             onBack = viewModel::closeReader,
         )
     }
+    pendingTag?.let { tag ->
+        TagActionSheet(
+            tag = tag,
+            hasCurrentSearch = hasCurrentSearch,
+            onDismiss = { pendingTag = null },
+            onAction = { action ->
+                pendingTag = null
+                onTagAction(tag, action)
+            },
+        )
+    }
 }
 
 /**
@@ -239,6 +304,10 @@ private fun PixivIllustrationDetail(
     fallbackCoverUrl: String?,
     onBack: () -> Unit,
     onSearchTag: (String) -> Unit,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
+    onDownload: (Boolean) -> Unit,
+    downloadBusy: Boolean,
 ) {
     val pages = detail.pageUrls.ifEmpty { listOfNotNull(detail.coverUrl ?: fallbackCoverUrl) }
     val pagerState = rememberPagerState(pageCount = { pages.size.coerceAtLeast(1) })
@@ -253,6 +322,8 @@ private fun PixivIllustrationDetail(
             iconRes = R.drawable.ic_source_pixiv,
             accent = DetailPixivAccent,
             onBack = onBack,
+            isFavorite = isFavorite,
+            onToggleFavorite = onToggleFavorite,
         )
         LazyColumn(
             modifier = Modifier.fillMaxWidth().weight(1f),
@@ -360,6 +431,13 @@ private fun PixivIllustrationDetail(
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(
+                            onClick = { onDownload(useOriginal) },
+                            enabled = pages.isNotEmpty() && !downloadBusy,
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                        ) {
+                            Text(if (downloadBusy) "准备中…" else "下载")
+                        }
+                        TextButton(
                             onClick = { useOriginal = !useOriginal },
                             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                         ) {
@@ -414,11 +492,127 @@ private fun v23ActionLabel(count: Int): String =
     if (count > 0) "原生阅读 · 共 $count 页" else "暂无可读页面"
 
 @Composable
+private fun TagActionSheet(
+    tag: String,
+    hasCurrentSearch: Boolean,
+    onDismiss: () -> Unit,
+    onAction: (DetailTagAction) -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+        ) {
+            Text(
+                "标签",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "#$tag",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (hasCurrentSearch) {
+                    "选择这个标签在当前搜索中的用途。"
+                } else {
+                    "当前没有进行中的搜索，可直接开始全新搜索。"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            TagActionRow(
+                title = "添加到当前搜索",
+                subtitle = "并入当前关键词，结果需要同时满足",
+                enabled = hasCurrentSearch,
+                onClick = { onAction(DetailTagAction.ADD_TO_CURRENT) },
+            )
+            TagActionRow(
+                title = "排除这个标签",
+                subtitle = "从当前结果中隐藏包含这个标签的作品",
+                enabled = hasCurrentSearch,
+                onClick = { onAction(DetailTagAction.EXCLUDE) },
+            )
+            TagActionRow(
+                title = "全新搜索",
+                subtitle = "清空当前关键词，只用这个标签重新搜索",
+                enabled = true,
+                onClick = { onAction(DetailTagAction.NEW_SEARCH) },
+            )
+            Spacer(Modifier.height(6.dp))
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            ) {
+                Text("取消")
+            }
+        }
+    }
+}
+
+@Composable
+private fun TagActionRow(
+    title: String,
+    subtitle: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val rowModifier = if (enabled) {
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+    } else {
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+    }
+    Surface(
+        modifier = rowModifier,
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (enabled) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                },
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (enabled) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
+                },
+            )
+        }
+    }
+}
+
+@Composable
 private fun DetailTopBar(
     sourceLabel: String,
     iconRes: Int,
     accent: ComposeColor,
     onBack: () -> Unit,
+    isFavorite: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
 ) {
     Surface(color = MaterialTheme.colorScheme.background) {
         Row(
@@ -449,6 +643,25 @@ private fun DetailTopBar(
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
+            Spacer(Modifier.weight(1f))
+            if (onToggleFavorite != null) {
+                IconButton(onClick = onToggleFavorite, modifier = Modifier.size(44.dp)) {
+                    Icon(
+                        imageVector = if (isFavorite) {
+                            Icons.Rounded.Favorite
+                        } else {
+                            Icons.Rounded.FavoriteBorder
+                        },
+                        contentDescription = if (isFavorite) "取消收藏" else "收藏",
+                        tint = if (isFavorite) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
         }
     }
 }
@@ -473,27 +686,58 @@ private fun DetailContent(
     chapters: List<BikaUnifiedChapter> = emptyList(),
     selectedChapterOrder: Int? = null,
     onSelectChapter: (BikaUnifiedChapter) -> Unit = {},
+    isFavorite: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
+    onDownload: (() -> Unit)? = null,
+    downloadLabel: String = "下载",
+    downloadBusy: Boolean = false,
+    downloadEnabled: Boolean = true,
 ) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { DetailTopBar(sourceLabel, iconRes, accent, onBack) },
+        topBar = {
+            DetailTopBar(
+                sourceLabel = sourceLabel,
+                iconRes = iconRes,
+                accent = accent,
+                onBack = onBack,
+                isFavorite = isFavorite,
+                onToggleFavorite = onToggleFavorite,
+            )
+        },
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
-                Box(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .padding(horizontal = 18.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Button(
                         onClick = onAction,
                         enabled = actionEnabled,
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        modifier = Modifier.weight(1f).height(52.dp),
                         shape = RoundedCornerShape(6.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
                     ) {
                         Text(actionLabel, fontWeight = FontWeight.Bold)
+                    }
+                    if (onDownload != null) {
+                        OutlinedButton(
+                            onClick = onDownload,
+                            enabled = downloadEnabled && !downloadBusy,
+                            modifier = Modifier.height(52.dp),
+                            shape = RoundedCornerShape(6.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp),
+                        ) {
+                            Text(
+                                if (downloadBusy) "准备中…" else downloadLabel,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                 }
             }

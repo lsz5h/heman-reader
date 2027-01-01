@@ -71,6 +71,7 @@ data class SourceSearchState(
 data class UnifiedSearchUiState(
     val query: String = "",
     val recentSearches: List<String> = emptyList(),
+    val savedSearches: List<SavedSearch> = emptyList(),
     val searchedQuery: String? = null,
     val chips: List<SearchChip> = emptyList(),
     /** Server query actually used for each source after chip adaptation. */
@@ -85,6 +86,14 @@ data class UnifiedSearchUiState(
     val resultCount: Int
         get() = bika.items.size + jm.items.size + pixiv.items.size
 }
+
+/** One reversible detail-tag action shown as a snackbar on the search page. */
+data class SearchUndo(
+    val id: Long,
+    val message: String,
+    val previousChips: List<SearchChip>,
+    val previousSource: UnifiedSource,
+)
 
 private fun UnifiedSearchUiState.sourceStateOf(source: UnifiedSource): SourceSearchState = when (source) {
     UnifiedSource.BIKA -> bika
@@ -117,6 +126,10 @@ class UnifiedSearchViewModel @Inject constructor(
     var state by mutableStateOf(UnifiedSearchUiState())
         private set
 
+    var pendingUndo by mutableStateOf<SearchUndo?>(null)
+        private set
+    private var undoSequence = 0L
+
     /** Kept here so source selection and each source's grid position survive detail/reader overlays. */
     var selectedSource by mutableStateOf(UnifiedSource.BIKA)
         private set
@@ -130,7 +143,10 @@ class UnifiedSearchViewModel @Inject constructor(
     private val loadMoreJobs = mutableMapOf<UnifiedSource, Job>()
 
     init {
-        state = state.copy(recentSearches = UnifiedRouting.recentSearches())
+        state = state.copy(
+            recentSearches = UnifiedRouting.recentSearches(),
+            savedSearches = UnifiedRouting.savedSearches(),
+        )
     }
 
     fun selectSource(source: UnifiedSource) {
@@ -147,7 +163,11 @@ class UnifiedSearchViewModel @Inject constructor(
     fun onQueryChange(value: String) {
         if (value.isBlank() && state.chips.isEmpty() && state.searchedQuery != null) {
             cancelSearch()
-            state = UnifiedSearchUiState(query = value, recentSearches = state.recentSearches)
+            state = UnifiedSearchUiState(
+                query = value,
+                recentSearches = state.recentSearches,
+                savedSearches = state.savedSearches,
+            )
         } else {
             state = state.copy(query = value)
         }
@@ -156,6 +176,7 @@ class UnifiedSearchViewModel @Inject constructor(
     fun clearInput() = onQueryChange("")
 
     fun submit() {
+        pendingUndo = null
         val raw = state.query.trim()
         if (raw.isEmpty()) {
             if (state.chips.isNotEmpty()) beginSearch(SearchIntent(state.chips), force = false)
@@ -168,6 +189,7 @@ class UnifiedSearchViewModel @Inject constructor(
 
     /** Used by tapping an entry in search history or a suggested chip. */
     fun submitQuery(query: String) {
+        pendingUndo = null
         val chips = chipsFromQuery(query)
         if (chips.isEmpty()) return
         beginSearch(SearchIntent(chips), force = false)
@@ -175,6 +197,7 @@ class UnifiedSearchViewModel @Inject constructor(
 
     /** Pick a type-ahead candidate and append it to the active chip set. */
     fun submitCandidate(candidateId: String) {
+        pendingUndo = null
         val chip = SearchKeywordPlanner.chipForCandidate(candidateId) ?: return
         val chips = appendChips(state.chips, listOf(chip))
         beginSearch(SearchIntent(chips), force = false)
@@ -182,24 +205,141 @@ class UnifiedSearchViewModel @Inject constructor(
 
     /** Open a detail-page tag as a fresh search, defaulting to that source tab. */
     fun submitTag(raw: String, source: UnifiedSource? = null) {
-        val chip = SearchKeywordPlanner.chipForQuery(raw) ?: return
+        val chip = SearchKeywordPlanner.chipForTag(raw) ?: return
+        val previousChips = state.chips
+        val previousSource = selectedSource
         if (source != null) selectedSource = source
+        pendingUndo = if (previousChips.isNotEmpty() &&
+            !(previousChips.size == 1 && sameTerm(previousChips.first(), chip) &&
+                !previousChips.first().excluded)
+        ) {
+            SearchUndo(
+                id = ++undoSequence,
+                message = "已开始新搜索：${chip.display}",
+                previousChips = previousChips,
+                previousSource = previousSource,
+            )
+        } else {
+            null
+        }
         beginSearch(SearchIntent(listOf(chip)), force = false)
+    }
+
+    /**
+     * Add a detail tag to the current include chips. The detail sheet only
+     * enables this action when a search already exists; returning false keeps
+     * the detail page open and lets the caller explain why.
+     */
+    fun addTag(raw: String, source: UnifiedSource? = null): Boolean {
+        if (state.chips.none { !it.excluded }) return false
+        val chip = SearchKeywordPlanner.chipForTag(raw) ?: return false
+        val included = chip.withExcluded(false)
+        val existing = state.chips.firstOrNull { sameTerm(it, chip) }
+        val previousChips = state.chips
+        val previousSource = selectedSource
+        if (source != null) selectedSource = source
+        if (existing != null && !existing.excluded) {
+            pendingUndo = null
+            return true
+        }
+        val next = if (existing != null) {
+            previousChips.map { current -> if (sameTerm(current, chip)) included else current }
+        } else {
+            previousChips + included
+        }
+        pendingUndo = SearchUndo(
+            id = ++undoSequence,
+            message = "已添加筛选：${chip.display}",
+            previousChips = previousChips,
+            previousSource = previousSource,
+        )
+        beginSearch(SearchIntent(next), force = false)
+        return true
+    }
+
+    /** Exclude a detail tag from the current search, keeping at least one include chip. */
+    fun excludeTag(raw: String, source: UnifiedSource? = null): Boolean {
+        if (state.chips.none { !it.excluded }) return false
+        val chip = SearchKeywordPlanner.chipForTag(raw) ?: return false
+        val existing = state.chips.firstOrNull { sameTerm(it, chip) }
+        val previousChips = state.chips
+        val previousSource = selectedSource
+        if (source != null) selectedSource = source
+        if (existing?.excluded == true) {
+            pendingUndo = null
+            return true
+        }
+        val excluded = chip.withExcluded(true)
+        val next = previousChips.filterNot { sameTerm(it, chip) } + excluded
+        if (next.none { !it.excluded }) return false
+        pendingUndo = SearchUndo(
+            id = ++undoSequence,
+            message = "已排除标签：${chip.display}",
+            previousChips = previousChips,
+            previousSource = previousSource,
+        )
+        beginSearch(SearchIntent(next), force = false)
+        return true
     }
 
     fun removeChip(key: String) {
         val remaining = state.chips.filterNot { it.key == key }
-        if (remaining.isEmpty()) {
+        pendingUndo = null
+        if (remaining.none { !it.excluded }) {
             cancelSearch()
-            state = UnifiedSearchUiState(recentSearches = state.recentSearches)
+            state = UnifiedSearchUiState(
+                recentSearches = state.recentSearches,
+                savedSearches = state.savedSearches,
+            )
         } else {
             beginSearch(SearchIntent(remaining), force = false)
         }
     }
 
+    private fun sameTerm(a: SearchChip, b: SearchChip): Boolean =
+        a.kind == b.kind &&
+            SearchKeywordPlanner.normalize(a.display) == SearchKeywordPlanner.normalize(b.display)
+
     fun clearHistory() {
         UnifiedRouting.clearSearchHistory()
         state = state.copy(recentSearches = emptyList())
+    }
+
+    fun saveCurrentSearch(name: String): Boolean {
+        if (state.chips.none { !it.excluded }) return false
+        val saved = UnifiedRouting.saveSearch(name, state.chips)
+        state = state.copy(savedSearches = saved)
+        return true
+    }
+
+    fun deleteSavedSearch(id: String) {
+        state = state.copy(savedSearches = UnifiedRouting.deleteSavedSearch(id))
+    }
+
+    fun openSavedSearch(id: String) {
+        val saved = state.savedSearches.firstOrNull { it.id == id } ?: return
+        pendingUndo = null
+        beginSearch(SearchIntent(saved.chips), force = false)
+    }
+
+    /** Restore the search state that existed before a detail-tag action. */
+    fun undoPendingAction() {
+        val undo = pendingUndo ?: return
+        pendingUndo = null
+        selectedSource = undo.previousSource
+        if (undo.previousChips.none { !it.excluded }) {
+            cancelSearch()
+            state = UnifiedSearchUiState(
+                recentSearches = state.recentSearches,
+                savedSearches = state.savedSearches,
+            )
+        } else {
+            beginSearch(SearchIntent(undo.previousChips), force = false)
+        }
+    }
+
+    fun consumeUndo(id: Long) {
+        if (pendingUndo?.id == id) pendingUndo = null
     }
 
     fun retry() {
@@ -289,7 +429,11 @@ class UnifiedSearchViewModel @Inject constructor(
 
     fun clear() {
         cancelSearch()
-        state = UnifiedSearchUiState(recentSearches = state.recentSearches)
+        pendingUndo = null
+        state = UnifiedSearchUiState(
+            recentSearches = state.recentSearches,
+            savedSearches = state.savedSearches,
+        )
     }
 
     private fun cancelSearch() {
@@ -306,8 +450,19 @@ class UnifiedSearchViewModel @Inject constructor(
                 ?.let { SearchKeywordPlanner.chipForQuery(it) }
                 ?.let { SearchIntent(listOf(it)) }
 
-    private fun appendChips(existing: List<SearchChip>, additions: List<SearchChip>): List<SearchChip> =
-        (existing + additions).distinctBy { it.key }
+    private fun appendChips(existing: List<SearchChip>, additions: List<SearchChip>): List<SearchChip> {
+        val result = existing.toMutableList()
+        additions.forEach { addition ->
+            val index = result.indexOfFirst { sameTerm(it, addition) }
+            if (index < 0) {
+                result += addition
+            } else if (result[index].excluded && !addition.excluded) {
+                // Typing a keyword that was previously excluded makes it an include chip.
+                result[index] = addition.withExcluded(false)
+            }
+        }
+        return result
+    }
 
     /**
      * Known dictionary titles stay one chip (e.g. "Fate/stay night"); unknown
@@ -327,7 +482,7 @@ class UnifiedSearchViewModel @Inject constructor(
     }
 
     private fun beginSearch(intent: SearchIntent, force: Boolean) {
-        if (intent.chips.isEmpty()) return
+        if (intent.chips.isEmpty() || !intent.isValid) return
         val query = intent.display
         if (query.isEmpty()) return
         if (!force && state.searchedQuery == query && !state.isSearching && state.bika.error == null &&
@@ -340,8 +495,8 @@ class UnifiedSearchViewModel @Inject constructor(
         }
         cancelSearch()
         val isNewQuery = state.searchedQuery != query
-        val recentSearches = if (intent.chips.size == 1) {
-            UnifiedRouting.addSearchQuery(intent.chips.first().display)
+        val recentSearches = if (intent.chips.size == 1 && intent.includedChips.size == 1) {
+            UnifiedRouting.addSearchQuery(intent.includedChips.first().display)
         } else {
             state.recentSearches
         }
@@ -350,6 +505,7 @@ class UnifiedSearchViewModel @Inject constructor(
         state = UnifiedSearchUiState(
             query = "",
             recentSearches = recentSearches,
+            savedSearches = state.savedSearches,
             searchedQuery = query,
             chips = intent.chips,
             sourceQueries = sourceQueries,
@@ -419,14 +575,27 @@ class UnifiedSearchViewModel @Inject constructor(
         startPage: Int,
         intent: SearchIntent,
     ): SourceSearchState {
-        val tagIdSets = if (source == UnifiedSource.JM) {
-            intent.tagFilters.map { chip ->
-                fetchJmTagIds(chip.plan.primaryFor(UnifiedSource.JM))
+        val includeTagQueries = intent.tagFilters
+            .map { it.plan.primaryFor(UnifiedSource.JM) }
+            .distinct()
+        val excludeTagQueries = intent.excludeTagFilters
+            .map { it.plan.primaryFor(UnifiedSource.JM) }
+            .distinct()
+        val tagIdMap = if (source == UnifiedSource.JM &&
+            (includeTagQueries.isNotEmpty() || excludeTagQueries.isNotEmpty())
+        ) {
+            coroutineScope {
+                (includeTagQueries + excludeTagQueries).distinct()
+                    .map { tagQuery -> tagQuery to async { fetchJmTagIds(tagQuery) } }
+                    .toMap()
+                    .mapValues { (_, deferred) -> deferred.await() }
             }
         } else {
-            emptyList()
+            emptyMap()
         }
-        if (tagIdSets.any { it.isEmpty() }) {
+        val includeTagIdSets = includeTagQueries.map { tagIdMap[it].orEmpty() }
+        val excludeTagIdSets = excludeTagQueries.map { tagIdMap[it].orEmpty() }
+        if (includeTagIdSets.any { it.isEmpty() }) {
             return SourceSearchState(
                 loading = false,
                 items = emptyList(),
@@ -444,7 +613,9 @@ class UnifiedSearchViewModel @Inject constructor(
             val raw = fetchPage(source, query, page).copy(appliedQuery = query)
             val filtered = raw.copy(
                 items = raw.items.filter { item ->
-                    intent.matches(item, source) && tagIdSets.all { item.id in it }
+                    intent.matches(item, source) &&
+                        includeTagIdSets.all { item.id in it } &&
+                        excludeTagIdSets.none { item.id in it }
                 },
                 loading = false,
                 loadingMore = false,

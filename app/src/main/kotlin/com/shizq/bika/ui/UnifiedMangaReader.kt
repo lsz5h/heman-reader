@@ -157,9 +157,17 @@ private object MangaPageRepository {
     }
 
     private fun keyOf(page: MangaPage): String =
-        "${page.jmAlbumId.orEmpty()}|${page.jmScrambleId.orEmpty()}|${page.page}|${page.url}"
+        "${page.jmAlbumId.orEmpty()}|${page.jmScrambleId.orEmpty()}|${page.page}|${page.url}|${page.localPath.orEmpty()}"
 
     private fun decode(page: MangaPage): ImageBitmap {
+        page.localPath?.let { localPath ->
+            return JmPageLoader.loadLocal(
+                localPath = localPath,
+                albumId = page.jmAlbumId,
+                scrambleId = page.jmScrambleId,
+                pageUrl = page.url,
+            )
+        }
         val albumId = page.jmAlbumId
         val scrambleId = page.jmScrambleId
         return if (albumId != null && scrambleId != null) {
@@ -203,13 +211,20 @@ internal fun UnifiedMangaReader(
     progressKey: String,
     onBack: () -> Unit,
     onReloadPages: (suspend () -> Boolean)? = null,
+    sourceLabelOverride: String? = null,
 ) {
     val total = pages.size
     val context = LocalContext.current
     val density = LocalDensity.current
     val window = LocalWindow.current
     val scope = rememberCoroutineScope()
-    val sourceLabel = if (progressKey.startsWith("jm:")) "JMComic3" else "Pixiv 漫画"
+    val sourceLabel = sourceLabelOverride ?: when {
+        progressKey.startsWith("jm:") -> "JMComic3"
+        progressKey.startsWith("bika:") -> "哔咔 BIKA"
+        progressKey.startsWith("pixiv:") -> "Pixiv 漫画"
+        progressKey.startsWith("offline:") -> "离线阅读"
+        else -> "统一阅读器"
+    }
 
     val startIndex = remember(progressKey, total) {
         if (total <= 0) 0 else (UnifiedRouting.readerProgress(progressKey) - 1).coerceIn(0, total - 1)

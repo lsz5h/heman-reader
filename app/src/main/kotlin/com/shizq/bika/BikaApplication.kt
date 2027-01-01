@@ -13,6 +13,8 @@ import com.shizq.bika.core.download.Download
 import com.shizq.bika.core.logging.LoggingConfigurator
 import com.shizq.bika.sync.initializers.Sync
 import com.shizq.bika.ui.SearchKeywordPlanner
+import com.shizq.bika.ui.UnifiedDownloads
+import com.shizq.bika.ui.UnifiedFavorites
 import com.shizq.bika.ui.UnifiedRouting
 import com.shizq.bika.util.ProfileVerifierLogger
 import dagger.hilt.android.HiltAndroidApp
@@ -35,6 +37,8 @@ class BikaApplication : Application(), SingletonImageLoader.Factory {
         initializeLogging()
         SearchKeywordPlanner.init(this)
         UnifiedRouting.init(this)
+        UnifiedFavorites.init(this)
+        UnifiedDownloads.init(this)
 //        setStrictModePolicy()
         Sync.initialize(this)
         Download.initialize(this)

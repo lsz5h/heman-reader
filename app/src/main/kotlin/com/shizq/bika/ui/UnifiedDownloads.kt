@@ -1,0 +1,424 @@
+package com.shizq.bika.ui
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.graphics.BitmapFactory
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+
+enum class UnifiedDownloadStatus { PENDING, DOWNLOADING, COMPLETED, FAILED }
+
+data class UnifiedDownloadPage(
+    val page: Int,
+    val sourceUrl: String,
+    val localPath: String? = null,
+    val jmAlbumId: String? = null,
+    val jmScrambleId: String? = null,
+    val referer: String = "",
+)
+
+data class UnifiedDownloadRequest(
+    val source: UnifiedSource,
+    val workId: String,
+    val title: String,
+    val author: String,
+    val coverUrl: String? = null,
+    val mediaKind: String? = null,
+    val chapterOrder: Int? = null,
+    val chapterTitle: String? = null,
+    val pages: List<UnifiedDownloadPage>,
+) {
+    val key: String get() = downloadKey(source, workId, chapterOrder)
+}
+
+data class UnifiedDownloadTask(
+    val key: String,
+    val source: UnifiedSource,
+    val workId: String,
+    val title: String,
+    val author: String,
+    val coverUrl: String? = null,
+    val mediaKind: String? = null,
+    val chapterOrder: Int? = null,
+    val chapterTitle: String? = null,
+    val createdAt: Long,
+    val pages: List<UnifiedDownloadPage>,
+    val status: UnifiedDownloadStatus = UnifiedDownloadStatus.PENDING,
+    val error: String? = null,
+) {
+    val downloadedPages: Int get() = pages.count { it.localPath != null }
+    val progress: Float
+        get() = if (pages.isEmpty()) 0f else downloadedPages.toFloat() / pages.size
+    val isComplete: Boolean
+        get() = status == UnifiedDownloadStatus.COMPLETED && pages.isNotEmpty() &&
+            pages.all { it.localPath != null }
+}
+
+internal fun UnifiedDownloadRequest.toTask(now: Long): UnifiedDownloadTask = UnifiedDownloadTask(
+    key = key,
+    source = source,
+    workId = workId,
+    title = title.ifBlank { "未命名作品" },
+    author = author,
+    coverUrl = coverUrl,
+    mediaKind = mediaKind,
+    chapterOrder = chapterOrder,
+    chapterTitle = chapterTitle,
+    createdAt = now,
+    pages = pages.sortedBy { it.page },
+    status = UnifiedDownloadStatus.PENDING,
+    error = null,
+)
+
+internal fun downloadKey(source: UnifiedSource, workId: String, chapterOrder: Int?): String =
+    "${source.name}:$workId" + (chapterOrder?.let { ":$it" } ?: "")
+
+private fun nullableString(obj: JSONObject, key: String): String? =
+    if (!obj.has(key) || obj.isNull(key)) null
+    else obj.optString(key).trim().takeIf { it.isNotEmpty() }
+
+internal fun encodeDownloadTasks(tasks: List<UnifiedDownloadTask>): String {
+    val array = JSONArray()
+    tasks.forEach { task ->
+        val pages = JSONArray()
+        task.pages.forEach { page ->
+            val pageObj = JSONObject()
+                .put("page", page.page)
+                .put("sourceUrl", page.sourceUrl)
+                .put("referer", page.referer)
+            fun putNullable(key: String, value: Any?) {
+                if (value == null || (value is String && value.isBlank())) pageObj.put(key, JSONObject.NULL)
+                else pageObj.put(key, value)
+            }
+            putNullable("localPath", page.localPath)
+            putNullable("jmAlbumId", page.jmAlbumId)
+            putNullable("jmScrambleId", page.jmScrambleId)
+            pages.put(pageObj)
+        }
+        val obj = JSONObject()
+            .put("key", task.key)
+            .put("source", task.source.name)
+            .put("workId", task.workId)
+            .put("title", task.title)
+            .put("author", task.author)
+            .put("createdAt", task.createdAt)
+            .put("status", task.status.name)
+            .put("pages", pages)
+        fun putNullable(key: String, value: Any?) {
+            if (value == null || (value is String && value.isBlank())) obj.put(key, JSONObject.NULL)
+            else obj.put(key, value)
+        }
+        putNullable("coverUrl", task.coverUrl)
+        putNullable("mediaKind", task.mediaKind)
+        putNullable("chapterOrder", task.chapterOrder)
+        putNullable("chapterTitle", task.chapterTitle)
+        putNullable("error", task.error)
+        array.put(obj)
+    }
+    return array.toString()
+}
+
+internal fun decodeDownloadTasks(raw: String?): List<UnifiedDownloadTask> {
+    if (raw.isNullOrBlank()) return emptyList()
+    return try {
+        val array = JSONArray(raw)
+        val result = mutableListOf<UnifiedDownloadTask>()
+        for (index in 0 until array.length()) {
+            val obj = array.optJSONObject(index) ?: continue
+            val source = runCatching { UnifiedSource.valueOf(obj.optString("source")) }.getOrNull()
+                ?: continue
+            val workId = obj.optString("workId").takeIf { it.isNotBlank() } ?: continue
+            val chapterOrder = if (obj.has("chapterOrder") && !obj.isNull("chapterOrder")) {
+                obj.optInt("chapterOrder").takeIf { it >= 0 }
+            } else {
+                null
+            }
+            val key = obj.optString("key").takeIf { it.isNotBlank() }
+                ?: downloadKey(source, workId, chapterOrder)
+            val pagesArray = obj.optJSONArray("pages") ?: continue
+            val pages = mutableListOf<UnifiedDownloadPage>()
+            for (pageIndex in 0 until pagesArray.length()) {
+                val pageObj = pagesArray.optJSONObject(pageIndex) ?: continue
+                val sourceUrl = pageObj.optString("sourceUrl").trim()
+                if (sourceUrl.isEmpty()) continue
+                pages += UnifiedDownloadPage(
+                    page = pageObj.optInt("page", pages.size + 1).coerceAtLeast(1),
+                    sourceUrl = sourceUrl,
+                    localPath = nullableString(pageObj, "localPath"),
+                    jmAlbumId = nullableString(pageObj, "jmAlbumId"),
+                    jmScrambleId = nullableString(pageObj, "jmScrambleId"),
+                    referer = pageObj.optString("referer", ""),
+                )
+            }
+            if (pages.isEmpty()) continue
+            result += UnifiedDownloadTask(
+                key = key,
+                source = source,
+                workId = workId,
+                title = obj.optString("title", "未命名作品").ifBlank { "未命名作品" },
+                author = obj.optString("author", ""),
+                coverUrl = nullableString(obj, "coverUrl"),
+                mediaKind = nullableString(obj, "mediaKind"),
+                chapterOrder = chapterOrder,
+                chapterTitle = nullableString(obj, "chapterTitle"),
+                createdAt = obj.optLong("createdAt", 0L),
+                pages = pages.sortedBy { it.page },
+                status = runCatching {
+                    UnifiedDownloadStatus.valueOf(obj.optString("status", "PENDING"))
+                }.getOrDefault(UnifiedDownloadStatus.PENDING),
+                error = nullableString(obj, "error"),
+            )
+        }
+        result.sortedByDescending { it.createdAt }
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+
+private fun sha256(value: String): String =
+    MessageDigest.getInstance("SHA-256")
+        .digest(value.toByteArray(Charsets.UTF_8))
+        .joinToString("") { byte -> (byte.toInt() and 0xff).toString(16).padStart(2, '0') }
+
+private fun downloadDirectory(context: Context, key: String): File =
+    File(context.filesDir, "unified_downloads/${sha256(key)}")
+
+/**
+ * Local-first downloader for unified search details. Files are stored in the
+ * app-private `files/unified_downloads` directory; only metadata is persisted,
+ * and a task is completed only after every page has a local file.
+ *
+ * Downloads continue while the app process is alive. If Android kills the
+ * process, pending tasks are resumed when the app starts again.
+ */
+object UnifiedDownloads {
+    private const val PREFS = "unified_local_downloads"
+    private const val KEY_TASKS = "tasks"
+    private const val USER_AGENT =
+        "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
+
+    @Volatile
+    private var prefs: SharedPreferences? = null
+    @Volatile
+    private var appContext: Context? = null
+    @Volatile
+    private var scope: CoroutineScope? = null
+
+    private val jobs = mutableMapOf<String, Job>()
+    private val downloadSlots = Semaphore(2)
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    var tasks by mutableStateOf<List<UnifiedDownloadTask>>(emptyList())
+        private set
+
+    fun init(context: Context) {
+        if (prefs != null) return
+        synchronized(this) {
+            if (prefs != null) return
+            val application = context.applicationContext
+            appContext = application
+            prefs = application.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+            val restored = decodeDownloadTasks(prefs?.getString(KEY_TASKS, null)).map { task ->
+                val pages = task.pages.map { page ->
+                    if (page.localPath != null && !File(page.localPath).isFile) page.copy(localPath = null)
+                    else page
+                }
+                val interrupted = task.status == UnifiedDownloadStatus.PENDING ||
+                    task.status == UnifiedDownloadStatus.DOWNLOADING
+                when {
+                    task.status == UnifiedDownloadStatus.COMPLETED && pages.any { it.localPath == null } ->
+                        task.copy(
+                            pages = pages,
+                            status = UnifiedDownloadStatus.FAILED,
+                            error = "部分离线文件丢失，可重新下载",
+                        )
+                    interrupted -> task.copy(
+                        pages = pages,
+                        status = UnifiedDownloadStatus.PENDING,
+                        error = null,
+                    )
+                    else -> task.copy(pages = pages)
+                }
+            }
+            tasks = restored
+            persist()
+            restored.filter { it.status == UnifiedDownloadStatus.PENDING }
+                .forEach { startTask(it.key) }
+        }
+    }
+
+    @Synchronized
+    fun enqueue(request: UnifiedDownloadRequest): Boolean {
+        if (request.pages.isEmpty() || scope == null) return false
+        if (tasks.any { it.key == request.key }) return false
+        val task = request.toTask(System.currentTimeMillis())
+        tasks = listOf(task) + tasks
+        persist()
+        startTask(task.key)
+        return true
+    }
+
+    @Synchronized
+    fun retry(key: String) {
+        val task = tasks.firstOrNull { it.key == key } ?: return
+        if (task.status == UnifiedDownloadStatus.COMPLETED || jobs.containsKey(key)) return
+        tasks = tasks.map {
+            if (it.key == key) it.copy(status = UnifiedDownloadStatus.PENDING, error = null) else it
+        }
+        persist()
+        startTask(key)
+    }
+
+    @Synchronized
+    fun cancel(key: String) {
+        val task = tasks.firstOrNull { it.key == key } ?: return
+        if (task.status == UnifiedDownloadStatus.COMPLETED) return
+        jobs.remove(key)?.cancel()
+        tasks = tasks.map {
+            if (it.key == key) it.copy(status = UnifiedDownloadStatus.FAILED, error = "已取消") else it
+        }
+        persist()
+    }
+
+    @Synchronized
+    fun delete(key: String) {
+        val context = appContext ?: return
+        jobs.remove(key)?.cancel()
+        tasks = tasks.filterNot { it.key == key }
+        persist()
+        val directory = downloadDirectory(context, key)
+        scope?.launch(Dispatchers.IO) { runCatching { directory.deleteRecursively() } }
+    }
+
+    private fun persist() {
+        prefs?.edit()?.putString(KEY_TASKS, encodeDownloadTasks(tasks))?.apply()
+    }
+
+    private fun startTask(key: String) {
+        val currentScope = scope ?: return
+        if (jobs.containsKey(key)) return
+        val task = tasks.firstOrNull { it.key == key } ?: return
+        if (task.status == UnifiedDownloadStatus.COMPLETED) return
+        val job = currentScope.launch(start = CoroutineStart.LAZY) {
+            val self = coroutineContext[Job]
+            try {
+                downloadSlots.withPermit { downloadTask(key) }
+            } catch (e: CancellationException) {
+                if (jobs[key] === self &&
+                    tasks.any { it.key == key && it.status != UnifiedDownloadStatus.COMPLETED }
+                ) {
+                    updateTask(key) { it.copy(status = UnifiedDownloadStatus.FAILED, error = "已取消") }
+                }
+                throw e
+            } catch (e: Exception) {
+                if (jobs[key] === self) {
+                    updateTask(key) {
+                        it.copy(
+                            status = UnifiedDownloadStatus.FAILED,
+                            error = e.message?.takeIf { message -> message.isNotBlank() }
+                                ?.take(160) ?: "下载失败",
+                        )
+                    }
+                }
+            } finally {
+                if (jobs[key] === self) jobs.remove(key)
+            }
+        }
+        jobs[key] = job
+        job.start()
+    }
+
+    private suspend fun downloadTask(key: String) {
+        val context = appContext ?: throw IllegalStateException("下载存储未初始化")
+        val task = tasks.firstOrNull { it.key == key } ?: return
+        updateTask(key) { it.copy(status = UnifiedDownloadStatus.DOWNLOADING, error = null) }
+        val directory = downloadDirectory(context, key)
+        withContext(Dispatchers.IO) {
+            if (!directory.exists() && !directory.mkdirs()) {
+                throw IOException("无法创建下载目录")
+            }
+        }
+        val pages = task.pages
+        for ((index, page) in pages.withIndex()) {
+            val latest = tasks.firstOrNull { it.key == key } ?: return
+            val existingPath = latest.pages.getOrNull(index)?.localPath
+            if (existingPath != null && File(existingPath).let { it.isFile && it.length() > 0L }) continue
+            val target = File(directory, "page_${(index + 1).toString().padStart(4, '0')}.img")
+            val part = File(directory, "${target.name}.part")
+            withContext(Dispatchers.IO) {
+                val bytes = fetchImageBytes(page)
+                if (part.exists()) part.delete()
+                part.writeBytes(bytes)
+                if (target.exists()) target.delete()
+                if (!part.renameTo(target)) {
+                    part.copyTo(target, overwrite = true)
+                    part.delete()
+                }
+            }
+            updateTask(key) { current ->
+                if (current.pages.size != pages.size) current
+                else current.copy(
+                    pages = current.pages.mapIndexed { pageIndex, item ->
+                        if (pageIndex == index) item.copy(localPath = target.absolutePath) else item
+                    },
+                    error = null,
+                )
+            }
+        }
+        if (tasks.none { it.key == key }) return
+        updateTask(key) {
+            it.copy(status = UnifiedDownloadStatus.COMPLETED, error = null)
+        }
+    }
+
+    private fun fetchImageBytes(page: UnifiedDownloadPage): ByteArray {
+        val builder = Request.Builder()
+            .url(page.sourceUrl)
+            .header("User-Agent", USER_AGENT)
+            .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+            .get()
+        if (page.referer.isNotBlank()) builder.header("Referer", page.referer)
+        http.newCall(builder.build()).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IOException("第 ${page.page} 页下载失败：HTTP ${response.code}")
+            }
+            val bytes = response.body.bytes()
+            if (bytes.isEmpty()) throw IOException("第 ${page.page} 页为空")
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            if (options.outWidth <= 0 || options.outHeight <= 0) {
+                throw IOException("第 ${page.page} 页不是可读取的图片")
+            }
+            return bytes
+        }
+    }
+
+    private fun updateTask(key: String, transform: (UnifiedDownloadTask) -> UnifiedDownloadTask) {
+        tasks = tasks.map { task -> if (task.key == key) transform(task) else task }
+        persist()
+    }
+}

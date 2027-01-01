@@ -42,7 +42,7 @@
 - 校验文件：[SHA256SUMS.txt](https://github.com/lsz5h/sanyuanse/releases/download/v0.13.0-beta.1/SHA256SUMS.txt) · 发布签名公钥：[sanyuanse-release-cert.pem](https://github.com/lsz5h/sanyuanse/releases/download/v0.13.0-beta.1/sanyuanse-release-cert.pem)。各文件的 SHA-256 见下方[预览说明](#preview)。
 
 > [!WARNING]
-> **这是 beta 阶段的开发版，不是功能完整的消费级发行版；三端关键词同步第一版已接入（本地纠错/候选 + 多关键词芯片，详情页标签可带入统一搜索），统一收藏与统一下载仍在后续计划中。** 公开 APK 是仅由本仓库源码构建的 **clean** 版，**不包含** JMComic3 与 Pixiv Viewer 的第三方网页 bundle：这两个来源的 WebView 登录/网页页面在此预览中不可用，原生搜索、详情与阅读器只在公共接口可用时工作。Bika 的已登录章节续读与真机触控/性能也尚未完成真机验证。详见 [Known gaps](#known-gaps) 和 [FAQ](#faq)。
+> **这是 beta 阶段的开发版，不是功能完整的消费级发行版；三端关键词同步第一版已接入（本地纠错/候选 + 多关键词芯片，详情页标签可带入统一搜索），本机收藏、统一下载与离线阅读也已接入第一版（仅本机持久化，不含跨设备同步）。** 公开 APK 是仅由本仓库源码构建的 **clean** 版，**不包含** JMComic3 与 Pixiv Viewer 的第三方网页 bundle：这两个来源的 WebView 登录/网页页面在此预览中不可用，原生搜索、详情与阅读器只在公共接口可用时工作。Bika 的已登录章节续读与真机触控/性能也尚未完成真机验证。详见 [Known gaps](#known-gaps) 和 [FAQ](#faq)。
 
 <a id="screenshots"></a>
 
@@ -63,6 +63,8 @@
 ## v0.11 / v0.11.1 / v0.11.2 / v0.12 / v0.13 新功能 · What's new
 
 - **原生内容首页（v0.13.0-beta.1）**：首页顶部是品牌和搜索，下面是三来源混合的“今日推荐”大图轮播，再往下是各来源栏目——Pixiv 日榜、JMComic3 随机推荐、Bika 周榜（仅登录后加载）。未登录时不请求 Bika 的登录接口，而是显示“登录后加载周榜与随机推荐”；原版完整应用入口仍在首页最下方。新的扁平主题、8 个主题色和阅读时自动隐藏控件/系统栏也已加入。
+- **标签筛选与保存搜索（本地开发版）**：详情页标签点击弹出“添加到当前搜索 / 排除这个标签 / 全新搜索”；排除芯片单独标注，多芯片和排除条件可以保存为命名搜索，并在搜索首页一键打开；从详情添加、排除或新建搜索后提供撤销提示。搜索历史仍只保存单关键词。
+- **本机收藏与统一下载（本地开发版）**：详情页右上角可收藏；我的 → 收藏显示本地收藏列表。详情页底部可下载（Bika 为当前选中章节，JM/Pixiv 为整部作品；Pixiv 下载跟随当前标准/原图切换）。我的 → 下载显示进度和完成状态，可取消、重试、删除并离线阅读。文件保存在应用私有目录；下载队列在应用进程存活时运行，被系统结束后下次启动会继续未完成任务。Bika 原生下载的“仅 Wi‑Fi / 最大并发章节数”设置目前仍只作用于 Bika 自己发起的下载。
 - **Bika 不再从日常流程跳进原生应用（v0.13.0-beta.1）**：首页“去登录”和搜索“去哔咔登录”现在打开三原色内的 Bika 登录叠层（复用 Bika 登录/注册状态机），登录成功或取消都回到原页面；设置里退出登录也留在统一设置。完整原生 Bika 仍保留为明确入口（首页底部“来源与完整应用 → 哔咔 BIKA”和来源切换菜单）。
 - **JM 封面与线路健康（v0.13.0-beta.1）**：封面按 JM `/setting` 返回的图片主机和 `/media/albums/{id}_3x4.jpg?v=…` 动态拼出并真实探测可用主机；记住上次成功线路和延迟，失败主机冷却后跳过，图片失败会重试并换线。
 - **会话与返回修复（v0.13.0-beta.1）**：匿名 401 不再清除登录态；Bika 本地记住密码时可在会话失效后自动恢复一次，主动退出后不循环。Bika 根页、统一搜索、我的、设置叠层、详情/阅读器的系统返回都按层级回退，不再从 Bika 根页直接退出应用。
@@ -154,11 +156,11 @@ Sanyuanse 是在 **DeepSeek Harness** 中借助 DeepSeek 驱动的编码智能�
 
 ### Known gaps / roadmap
 
-- Bika's unified detail is reading-focused: likes, favourites, comments and downloads remain in Bika's full native source tab, not yet in the shared detail template.
+- Bika's unified detail is reading-focused: source-account likes, favourites and comments remain in Bika's full native source tab. Local favourites and downloads are separate unified features and do not sync with Bika's account favourites.
 - JM's cross-cutting native preference is currently routing/host selection. Its web language, dark mode and dynamic image-source settings are source-page appearance/transport controls and are not duplicated in native settings yet; Pixiv's language/proxy/quality controls likewise stay source-specific.
 - Routing centre now has one-shot latency tests for JM hosts and Pixiv nodes (Bika's native DNS page has its own IP tests), but it does not automatically switch to the fastest line: manual selection plus ordered fallback remain.
 - **Cross-source search-term synchronization is planned, not in this beta**: the offline dictionary maps a canonical title to each source's own query language, but it does not yet share one unified query state across the three source pages.
-- **Unified history is local-only (v0.10)**: watch history covers Bika/JM/Pixiv details and reader progress on this device (latest 100 works). Unified favourites and a unified download queue are still source-specific / planned; history is not synced across devices.
+- **Unified local data is device-only**: watch history (latest 100 works), local favourites (latest 500) and the unified download queue live on this device and are not synced across devices. Downloads are stored in app-private storage and can be deleted per item from 我的 → 下载; there is no CBZ export, folder/category management for favourites, or WorkManager/foreground-service queue yet. If Android kills the app process, pending tasks resume on the next app launch.
 - Pixiv novels are not part of the native reader yet; native image viewer has no pinch-zoom/save.
 - The unified shell, native home feed, Bika login overlay, back handling, reader, segmented search, settings/storage/latency/update card and clean release APK are compile-tested and smoke-tested on the headless Android 11 x86_64 emulator on the NAS. v0.13.0-beta.1 clean release smoke: Home loaded the mixed hero, Pixiv daily and JM random shelves; Home and search Bika login prompts opened the unified Bika overlay; the full Bika entry remained available; Android back returned to unified Home from Bika's root. The emulator had no logged-in Bika account, so authenticated login/refresh, chapter resume and physical-device gestures/performance still need a real-device pass. Pixiv *illustrations* intentionally keep the simpler gallery viewer. Automatic next-chapter continuation and double-page spreads are not yet ported from Bika.
 - R8 release builds and the separate release signing key are in place since v0.9; reproducible local asset preparation, versioned data migrations and a store-ready release pipeline are still not polished.

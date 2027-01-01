@@ -21,9 +21,9 @@ import kotlin.math.abs
  */
 data class SearchQueryPlan(
     val canonicalQuery: String,
-    private val sourceQueries: Map<UnifiedSource, List<String>> = emptyMap(),
+    val sourceQueries: Map<UnifiedSource, List<String>> = emptyMap(),
     val kind: String? = null,
-    private val matchKeys: Set<String> = emptySet(),
+    val matchKeys: Set<String> = emptySet(),
 ) {
     fun queriesFor(source: UnifiedSource): List<String> =
         sourceQueries[source]?.takeIf { it.isNotEmpty() } ?: listOf(canonicalQuery)
@@ -47,19 +47,38 @@ data class SearchChip(
     val display: String,
     val kind: String? = null,
     val plan: SearchQueryPlan,
+    val excluded: Boolean = false,
+)
+
+/** Action chosen from a detail-page tag's bottom sheet. */
+enum class DetailTagAction { ADD_TO_CURRENT, EXCLUDE, NEW_SEARCH }
+
+/** Return the same chip in include/exclude mode with a stable, distinct key. */
+fun SearchChip.withExcluded(excluded: Boolean): SearchChip = copy(
+    key = SearchKeywordPlanner.chipKey(display, kind, excluded),
+    excluded = excluded,
 )
 
 /**
- * A group of chips that must all match. Pixiv can evaluate the whole group
- * with its server-side AND; Bika/JM only accept one base query per request, so
- * the remaining chips are applied to the returned items on the client.
+ * A group of chips to intersect, plus optional excluded chips. Included chips
+ * must all match; excluded chips must not match. Pixiv can evaluate included
+ * non-tag chips server-side; Bika/JM only accept one base query per request, so
+ * the remaining chips (and every exclusion) are applied to returned items.
  */
 data class SearchIntent(val chips: List<SearchChip>) {
-    val display: String = chips.joinToString(" ") { it.display }
-    val main: SearchChip = chips.firstOrNull { isBaseKind(it.kind) } ?: chips.first()
-    val filters: List<SearchChip> = chips.filterNot { it.key == main.key }
+    val includedChips: List<SearchChip> = chips.filterNot { it.excluded }
+    val excludedChips: List<SearchChip> = chips.filter { it.excluded }
+    val display: String = chips.joinToString(" ") { chip ->
+        if (chip.excluded) "-${chip.display}" else chip.display
+    }
+    val main: SearchChip = includedChips.firstOrNull { isBaseKind(it.kind) }
+        ?: includedChips.firstOrNull()
+        ?: chips.first()
+    val filters: List<SearchChip> = includedChips.filterNot { it.key == main.key }
     val tagFilters: List<SearchChip> = filters.filter { it.kind == "tag" }
-    val usesClientFilter: Boolean get() = filters.isNotEmpty()
+    val excludeTagFilters: List<SearchChip> = excludedChips.filter { it.kind == "tag" }
+    val isValid: Boolean get() = includedChips.isNotEmpty()
+    val usesClientFilter: Boolean get() = filters.isNotEmpty() || excludedChips.isNotEmpty()
 
     fun serverQueryFor(source: UnifiedSource): String = when (source) {
         UnifiedSource.PIXIV -> (listOf(main) + filters).joinToString(" ") {
@@ -69,25 +88,38 @@ data class SearchIntent(val chips: List<SearchChip>) {
     }
 
     fun variantsFor(source: UnifiedSource): List<String> = when {
-        chips.size == 1 -> chips.first().plan.queriesFor(source)
+        source == UnifiedSource.PIXIV && filters.isNotEmpty() -> listOf(serverQueryFor(source))
+        includedChips.size == 1 -> main.plan.queriesFor(source)
         source == UnifiedSource.PIXIV -> listOf(serverQueryFor(source))
         else -> main.plan.queriesFor(source)
     }
 
     fun usesClientFilter(source: UnifiedSource): Boolean =
-        source != UnifiedSource.PIXIV && usesClientFilter
+        when (source) {
+            // Included Pixiv filters (except the main chip) are sent to the
+            // API as additional words; exclusions are always local.
+            UnifiedSource.PIXIV -> excludedChips.isNotEmpty()
+            else -> usesClientFilter
+        }
 
-    private fun metadataFiltersFor(source: UnifiedSource): List<SearchChip> = when (source) {
+    private fun metadataIncludedFiltersFor(source: UnifiedSource): List<SearchChip> = when (source) {
         // JM search payloads do not contain tags; tag chips are verified by
         // intersecting a separate tag result set in the ViewModel.
         UnifiedSource.JM -> filters.filterNot { it.kind == "tag" }
         else -> filters
     }
 
+    private fun metadataExcludedFiltersFor(source: UnifiedSource): List<SearchChip> = when (source) {
+        // JM tag exclusions are verified by subtracting the tag's result IDs.
+        UnifiedSource.JM -> excludedChips.filterNot { it.kind == "tag" }
+        else -> excludedChips
+    }
+
     fun matches(item: UnifiedSearchItem, source: UnifiedSource): Boolean {
         if (!usesClientFilter(source)) return true
         val text = item.searchableText()
-        return metadataFiltersFor(source).all { it.plan.matchesText(text) }
+        if (!metadataIncludedFiltersFor(source).all { it.plan.matchesText(text) }) return false
+        return metadataExcludedFiltersFor(source).none { it.plan.matchesText(text) }
     }
 }
 
@@ -342,26 +374,45 @@ object SearchKeywordPlanner {
     /** Resolve a candidate picked in the type-ahead list, even for short/ambiguous aliases. */
     fun planById(id: String): SearchQueryPlan? = byId[id]?.toPlan()
 
+    /** Stable key for a chip; include and exclude entries never collide. */
+    fun chipKey(display: String, kind: String?, excluded: Boolean): String =
+        "q:${kind ?: "raw"}:${normalize(display)}:${if (excluded) "not" else "in"}"
+
     /** Build a removable keyword chip from free text (used by Enter and detail tags). */
-    fun chipForQuery(raw: String): SearchChip? {
+    fun chipForQuery(raw: String, excluded: Boolean = false): SearchChip? {
         val plan = plan(raw)
         if (plan.canonicalQuery.isEmpty()) return null
         return SearchChip(
-            key = "q:${plan.kind ?: "raw"}:" + normalize(plan.canonicalQuery),
+            key = chipKey(plan.canonicalQuery, plan.kind, excluded),
             display = plan.canonicalQuery,
             kind = plan.kind,
             plan = plan,
+            excluded = excluded,
         )
     }
 
     /** Build a chip from an explicitly chosen type-ahead candidate. */
-    fun chipForCandidate(id: String): SearchChip? {
+    fun chipForCandidate(id: String, excluded: Boolean = false): SearchChip? {
         val entry = byId[id] ?: return null
         return SearchChip(
-            key = "q:${entry.kind ?: "raw"}:${entry.canonicalKey}",
+            key = chipKey(entry.display, entry.kind, excluded),
             display = entry.display,
             kind = entry.kind,
             plan = entry.toPlan(),
+            excluded = excluded,
+        )
+    }
+
+    /**
+     * Detail-page tags are always treated as tags, even when the same text is
+     * also the title of a work (for example "日常"). The query plan is reused,
+     * but the kind drives JM tag-intersection and the chip label.
+     */
+    fun chipForTag(raw: String, excluded: Boolean = false): SearchChip? {
+        val base = chipForQuery(raw, excluded) ?: return null
+        return base.copy(
+            key = chipKey(base.display, "tag", excluded),
+            kind = "tag",
         )
     }
 

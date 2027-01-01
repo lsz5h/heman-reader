@@ -1,5 +1,6 @@
 package com.shizq.bika.ui
 
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.heightIn
@@ -33,11 +34,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -98,18 +105,25 @@ fun UnifiedSearchScreen(
     onOpenResult: (UnifiedSearchItem) -> Unit,
     onOpenBika: () -> Unit,
     onOpenWebSearch: (UnifiedSource, String) -> Unit,
-    initialTag: String? = null,
-    initialSource: UnifiedSource? = null,
-    onInitialTagConsumed: () -> Unit = {},
     viewModel: UnifiedSearchViewModel = hiltViewModel(),
 ) {
     val state = viewModel.state
     val query = state.query.trim()
     val selectedSource = viewModel.selectedSource
-    LaunchedEffect(initialTag, initialSource) {
-        val tag = initialTag?.trim()?.takeIf { it.isNotEmpty() } ?: return@LaunchedEffect
-        viewModel.submitTag(tag, initialSource)
-        onInitialTagConsumed()
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val pendingUndo = viewModel.pendingUndo
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var saveName by remember { mutableStateOf("") }
+    LaunchedEffect(pendingUndo?.id) {
+        val undo = pendingUndo ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = undo.message,
+            actionLabel = "撤销",
+            duration = SnackbarDuration.Short,
+        )
+        if (result == SnackbarResult.ActionPerformed) viewModel.undoPendingAction()
+        viewModel.consumeUndo(undo.id)
     }
     // If Bika failed only because the user was logged out, the login overlay
     // closes back onto this same error state. Retry that one source once a
@@ -140,88 +154,130 @@ fun UnifiedSearchScreen(
         (state.searchedQuery != candidateQuery || SearchKeywordPlanner.isAmbiguous(candidateQuery))
     val syncedQuery = UnifiedSearchBridge.lastQuery
     val syncedSource = UnifiedSearchBridge.lastSourceLabel
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding(),
     ) {
-        Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp)) {
-            if (state.chips.isNotEmpty()) {
-                SearchChipRow(
-                    chips = state.chips,
-                    onRemove = viewModel::removeChip,
-                    onClear = viewModel::clear,
-                )
-                Spacer(Modifier.height(4.dp))
-            }
-            OutlinedTextField(
-                value = state.query,
-                onValueChange = viewModel::onQueryChange,
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = {
-                    Text(if (state.chips.isEmpty()) "搜索作品、角色、作者、标签…" else "继续添加关键词…")
-                },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (state.query.isNotEmpty()) {
-                        IconButton(onClick = viewModel::clearInput) {
-                            Icon(Icons.Filled.Close, contentDescription = "清空")
+        Column(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp)) {
+                if (state.chips.isNotEmpty()) {
+                    SearchChipRow(
+                        chips = state.chips,
+                        onRemove = viewModel::removeChip,
+                        onSave = {
+                            saveName = (state.searchedQuery ?: SearchIntent(state.chips).display)
+                                .take(80)
+                            showSaveDialog = true
+                        },
+                        onClear = viewModel::clear,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                }
+                OutlinedTextField(
+                    value = state.query,
+                    onValueChange = viewModel::onQueryChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = {
+                        Text(if (state.chips.isEmpty()) "搜索作品、角色、作者、标签…" else "继续添加关键词…")
+                    },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (state.query.isNotEmpty()) {
+                            IconButton(onClick = viewModel::clearInput) {
+                                Icon(Icons.Filled.Close, contentDescription = "清空")
+                            }
                         }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(6.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    focusedBorderColor = ComposeColor.Transparent,
-                    unfocusedBorderColor = ComposeColor.Transparent,
-                ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { viewModel.submit() }),
-            )
-            Spacer(Modifier.height(2.dp))
-            if (showCandidates) {
-                SearchCandidatePanel(
-                    candidates = candidates,
-                    onPickCandidate = viewModel::submitCandidate,
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(6.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        focusedBorderColor = ComposeColor.Transparent,
+                        unfocusedBorderColor = ComposeColor.Transparent,
+                    ),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { viewModel.submit() }),
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(2.dp))
+                if (showCandidates) {
+                    SearchCandidatePanel(
+                        candidates = candidates,
+                        onPickCandidate = viewModel::submitCandidate,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                }
+            }
+
+            if (syncedQuery.isNotBlank() && syncedQuery != state.query &&
+                syncedQuery != state.searchedQuery
+            ) {
+                SearchSyncBanner(
+                    sourceLabel = syncedSource,
+                    query = syncedQuery,
+                    onUse = { viewModel.onQueryChange(syncedQuery) },
+                )
+            }
+
+            if (state.searchedQuery == null) {
+                SearchIntro(
+                    savedSearches = state.savedSearches,
+                    recentSearches = state.recentSearches,
+                    onPickSaved = viewModel::openSavedSearch,
+                    onDeleteSaved = viewModel::deleteSavedSearch,
+                    onPickHistory = viewModel::submitQuery,
+                    onClearHistory = viewModel::clearHistory,
+                )
+            } else {
+                SearchResults(
+                    state = state,
+                    query = query,
+                    selectedSource = selectedSource,
+                    onSelectSource = viewModel::selectSource,
+                    gridState = viewModel.gridStateFor(selectedSource),
+                    isBikaLoggedIn = isBikaLoggedIn,
+                    onOpenResult = onOpenResult,
+                    onOpenBika = onOpenBika,
+                    onOpenWebSearch = onOpenWebSearch,
+                    onRetrySource = viewModel::retrySource,
+                    onLoadMore = viewModel::loadMore,
+                )
             }
         }
-
-        if (syncedQuery.isNotBlank() && syncedQuery != state.query &&
-            syncedQuery != state.searchedQuery
-        ) {
-            SearchSyncBanner(
-                sourceLabel = syncedSource,
-                query = syncedQuery,
-                onUse = { viewModel.onQueryChange(syncedQuery) },
-            )
-        }
-
-        if (state.searchedQuery == null) {
-            SearchIntro(
-                recentSearches = state.recentSearches,
-                onPickHistory = viewModel::submitQuery,
-                onClearHistory = viewModel::clearHistory,
-            )
-        } else {
-            SearchResults(
-                state = state,
-                query = query,
-                selectedSource = selectedSource,
-                onSelectSource = viewModel::selectSource,
-                gridState = viewModel.gridStateFor(selectedSource),
-                isBikaLoggedIn = isBikaLoggedIn,
-                onOpenResult = onOpenResult,
-                onOpenBika = onOpenBika,
-                onOpenWebSearch = onOpenWebSearch,
-                onRetrySource = viewModel::retrySource,
-                onLoadMore = viewModel::loadMore,
-            )
-        }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
+        )
+    }
+    if (showSaveDialog) {
+        AlertDialog(
+            onDismissRequest = { showSaveDialog = false },
+            title = { Text("保存当前搜索") },
+            text = {
+                OutlinedTextField(
+                    value = saveName,
+                    onValueChange = { saveName = it.take(80) },
+                    label = { Text("名称") },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = saveName.isNotBlank(),
+                    onClick = {
+                        if (viewModel.saveCurrentSearch(saveName)) {
+                            Toast.makeText(context, "已保存搜索", Toast.LENGTH_SHORT).show()
+                        }
+                        showSaveDialog = false
+                    },
+                ) { Text("保存") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSaveDialog = false }) { Text("取消") }
+            },
+        )
     }
 }
 
@@ -229,8 +285,13 @@ fun UnifiedSearchScreen(
 private fun SearchChipRow(
     chips: List<SearchChip>,
     onRemove: (String) -> Unit,
+    onSave: () -> Unit,
     onClear: () -> Unit,
 ) {
+    val chipScroll = rememberScrollState()
+    LaunchedEffect(chips.size, chipScroll.maxValue) {
+        if (chips.size > 1) chipScroll.animateScrollTo(chipScroll.maxValue)
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -238,26 +299,36 @@ private fun SearchChipRow(
         Row(
             modifier = Modifier
                 .weight(1f)
-                .horizontalScroll(rememberScrollState()),
+                .horizontalScroll(chipScroll),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             chips.forEach { chip ->
+                val chipColor = if (chip.excluded) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.primary
+                }
+                val chipLabel = if (chip.excluded) {
+                    "排除"
+                } else {
+                    chip.kind?.let { SearchKeywordPlanner.kindLabel(it) } ?: "关键词"
+                }
                 Surface(
                     modifier = Modifier
                         .clip(RoundedCornerShape(16.dp))
                         .clickable { onRemove(chip.key) },
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                    color = chipColor.copy(alpha = 0.12f),
                 ) {
                     Row(
                         modifier = Modifier.padding(start = 10.dp, end = 7.dp, top = 5.dp, bottom = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = chip.kind?.let { SearchKeywordPlanner.kindLabel(it) } ?: "关键词",
+                            text = chipLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = chipColor,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                         )
@@ -282,6 +353,12 @@ private fun SearchChipRow(
             }
         }
         Spacer(Modifier.width(4.dp))
+        TextButton(
+            onClick = onSave,
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+        ) {
+            Text("保存", style = MaterialTheme.typography.labelMedium)
+        }
         TextButton(
             onClick = onClear,
             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
@@ -394,7 +471,10 @@ private fun SearchSyncBanner(
 
 @Composable
 private fun SearchIntro(
+    savedSearches: List<SavedSearch>,
     recentSearches: List<String>,
+    onPickSaved: (String) -> Unit,
+    onDeleteSaved: (String) -> Unit,
     onPickHistory: (String) -> Unit,
     onClearHistory: () -> Unit,
 ) {
@@ -404,6 +484,28 @@ private fun SearchIntro(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
+        if (savedSearches.isNotEmpty()) {
+            Text(
+                "已保存搜索",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                savedSearches.take(12).forEach { saved ->
+                    SavedSearchChip(
+                        saved = saved,
+                        onOpen = { onPickSaved(saved.id) },
+                        onDelete = { onDeleteSaved(saved.id) },
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
         if (recentSearches.isNotEmpty()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -437,6 +539,40 @@ private fun SearchIntro(
             SearchKeywordPlanner.suggestedLabels.forEach { keyword ->
                 SearchSuggestionChip(keyword, onClick = { onPickHistory(keyword) })
             }
+        }
+    }
+}
+
+@Composable
+private fun SavedSearchChip(
+    saved: SavedSearch,
+    onOpen: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(4.dp),
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = saved.name,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .clickable(onClick = onOpen)
+                    .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            )
+            Icon(
+                imageVector = Icons.Filled.Close,
+                contentDescription = "删除已保存搜索 ${saved.name}",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .clickable(onClick = onDelete)
+                    .padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
+                    .size(16.dp),
+            )
         }
     }
 }

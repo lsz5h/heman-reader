@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.util.UUID
 
 enum class UnifiedCacheMode(val label: String) {
     AUTO("自动缓存"),
@@ -23,6 +24,7 @@ object UnifiedRouting {
     private const val KEY_JM_HOST = "jm_preferred_host"
     private const val KEY_PIXIV_BASE = "pixiv_preferred_base"
     private const val KEY_SEARCH_HISTORY = "search_history"
+    private const val KEY_SAVED_SEARCHES = "saved_searches"
     private const val KEY_READER_MODE = "reader_mode"
     private const val KEY_READER_DIM = "reader_dim"
     private const val KEY_READER_AUTO_SPEED = "reader_auto_speed"
@@ -154,6 +156,39 @@ object UnifiedRouting {
 
     fun clearSearchHistory() {
         prefs?.edit()?.remove(KEY_SEARCH_HISTORY)?.apply()
+    }
+
+    @Synchronized
+    fun savedSearches(): List<SavedSearch> =
+        decodeSavedSearches(prefs?.getString(KEY_SAVED_SEARCHES, null))
+
+    /**
+     * Save the current include/exclude chips under a name. Saving the same name
+     * again updates that entry instead of creating a duplicate.
+     */
+    @Synchronized
+    fun saveSearch(name: String, chips: List<SearchChip>): List<SavedSearch> {
+        if (chips.none { !it.excluded }) return savedSearches()
+        val current = savedSearches()
+        val cleanName = name.trim().take(80)
+            .ifBlank { SearchIntent(chips).display.take(80) }
+        val existing = current.firstOrNull { it.name == cleanName }
+        val saved = SavedSearch(
+            id = existing?.id ?: UUID.randomUUID().toString(),
+            name = cleanName,
+            chips = chips,
+            createdAt = existing?.createdAt ?: System.currentTimeMillis(),
+        )
+        val next = (listOf(saved) + current.filterNot { it.id == saved.id }).take(30)
+        prefs?.edit()?.putString(KEY_SAVED_SEARCHES, encodeSavedSearches(next))?.apply()
+        return next
+    }
+
+    @Synchronized
+    fun deleteSavedSearch(id: String): List<SavedSearch> {
+        val next = savedSearches().filterNot { it.id == id }
+        prefs?.edit()?.putString(KEY_SAVED_SEARCHES, encodeSavedSearches(next))?.apply()
+        return next
     }
 
     fun setReaderMode(mode: String) {

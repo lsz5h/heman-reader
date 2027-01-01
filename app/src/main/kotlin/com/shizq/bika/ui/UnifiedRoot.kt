@@ -125,11 +125,11 @@ fun UnifiedRoot(
     // Settings sub-pages stay open underneath storage/routing/update/about so
     // returning from one of those lands back on the same category.
     var settingsCategory by remember { mutableStateOf(SettingsCategory.MAIN) }
-    var pendingSearchTag by remember { mutableStateOf<String?>(null) }
-    var pendingSearchSource by remember { mutableStateOf<UnifiedSource?>(null) }
     var searchReturnDetail by remember { mutableStateOf<UnifiedSearchItem?>(null) }
     var searchReturnTab by remember { mutableStateOf(TAB_HOME) }
     var searchReturnOverlay by remember { mutableStateOf<String?>(null) }
+    val searchViewModel: UnifiedSearchViewModel = hiltViewModel()
+    var offlineTask by remember { mutableStateOf<UnifiedDownloadTask?>(null) }
     var bikaDnsReturn by remember { mutableStateOf("routing") }
     var aboutFromSettings by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -257,19 +257,6 @@ fun UnifiedRoot(
         }
     }
 
-    fun openTagSearch(item: UnifiedSearchItem, tag: String) {
-        val clean = tag.trim()
-        if (clean.isEmpty()) return
-        searchReturnDetail = item
-        searchReturnTab = selectedTab
-        searchReturnOverlay = nativeOverlay
-        pendingSearchTag = clean
-        pendingSearchSource = item.source
-        nativeDetail = null
-        nativeOverlay = null
-        selectedTab = TAB_SEARCH
-    }
-
     fun openBikaLogin() {
         // Always start from LoginRoute, not from a previous registration screen.
         appState.navigator.resetAuthenticationStack()
@@ -324,7 +311,8 @@ fun UnifiedRoot(
         wv.evaluateJavascript(js + pixivLocalStoragePrefsJs() + "location.reload();", null)
     }
 
-    val showBottomBar = selectedTab <= TAB_MINE && nativeDetail == null && nativeOverlay == null
+    val showBottomBar = selectedTab <= TAB_MINE && nativeDetail == null &&
+        nativeOverlay == null && offlineTask == null
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
@@ -337,8 +325,6 @@ fun UnifiedRoot(
                         if (nextTab != TAB_SEARCH) {
                             searchReturnDetail = null
                             searchReturnOverlay = null
-                            pendingSearchTag = null
-                            pendingSearchSource = null
                         }
                         selectedTab = nextTab
                     },
@@ -349,6 +335,7 @@ fun UnifiedRoot(
         Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             val detailItem = nativeDetail
             val overlay = nativeOverlay
+            val offlineReaderTask = offlineTask
             // System back / predictive back must pop our overlay stack, not the Activity.
             // settings -> routing -> back goes to settings; settings/about -> back closes the overlay.
             BackHandler(
@@ -384,17 +371,46 @@ fun UnifiedRoot(
                     nativeOverlay = searchReturnOverlay
                     searchReturnDetail = null
                     searchReturnOverlay = null
-                    pendingSearchTag = null
-                    pendingSearchSource = null
                 } else {
                     selectedTab = TAB_HOME
                 }
             }
-            if (detailItem != null) {
+            if (offlineReaderTask != null) {
+                UnifiedOfflineReaderScreen(
+                    task = offlineReaderTask,
+                    onBack = { offlineTask = null },
+                )
+            } else if (detailItem != null) {
                 NativeDetailScreen(
                     item = detailItem,
                     onBack = { nativeDetail = null },
-                    onSearchTag = { tag -> openTagSearch(detailItem, tag) },
+                    hasCurrentSearch = searchViewModel.state.chips.isNotEmpty(),
+                    onTagAction = { tag, action ->
+                        val handled = when (action) {
+                            DetailTagAction.ADD_TO_CURRENT ->
+                                searchViewModel.addTag(tag, detailItem.source)
+                            DetailTagAction.EXCLUDE ->
+                                searchViewModel.excludeTag(tag, detailItem.source)
+                            DetailTagAction.NEW_SEARCH -> {
+                                searchViewModel.submitTag(tag, detailItem.source)
+                                true
+                            }
+                        }
+                        if (handled) {
+                            searchReturnDetail = detailItem
+                            searchReturnTab = selectedTab
+                            searchReturnOverlay = nativeOverlay
+                            nativeDetail = null
+                            nativeOverlay = null
+                            selectedTab = TAB_SEARCH
+                        } else {
+                            Toast.makeText(
+                                context,
+                                "当前搜索无法这样修改，请至少保留一个关键词",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    },
                 )
             } else if (overlay == "history") {
                 UnifiedHistoryScreen(
@@ -403,6 +419,16 @@ fun UnifiedRoot(
                         // Keep the history overlay underneath so Back returns to the list.
                         nativeDetail = historyItem
                     },
+                )
+            } else if (overlay == "favorites") {
+                UnifiedFavoritesScreen(
+                    onBack = { nativeOverlay = null },
+                    onOpen = { favoriteItem -> nativeDetail = favoriteItem },
+                )
+            } else if (overlay == "downloads") {
+                UnifiedDownloadsScreen(
+                    onBack = { nativeOverlay = null },
+                    onOpenOffline = { task -> offlineTask = task },
                 )
             } else if (overlay == "about") {
                 AboutLegalScreen(onBack = { nativeOverlay = if (aboutFromSettings) "settings" else null })
@@ -491,17 +517,16 @@ fun UnifiedRoot(
                             else -> Unit
                         }
                     },
-                    initialTag = pendingSearchTag,
-                    initialSource = pendingSearchSource,
-                    onInitialTagConsumed = {
-                        pendingSearchTag = null
-                        pendingSearchSource = null
-                    },
+                    viewModel = searchViewModel,
                 )
                 TAB_MINE -> MineScreen(
                     isBikaLoggedIn = isLoggedIn,
                     historyCount = UnifiedRouting.watchHistory().size,
+                    favoriteCount = UnifiedFavorites.favorites.size,
+                    downloadCount = UnifiedDownloads.tasks.size,
                     onOpenHistory = { nativeOverlay = "history" },
+                    onOpenFavorites = { nativeOverlay = "favorites" },
+                    onOpenDownloads = { nativeOverlay = "downloads" },
                     onOpenSettings = {
                         settingsCategory = SettingsCategory.MAIN
                         nativeOverlay = "settings"
@@ -982,7 +1007,11 @@ private fun SourcesHubScreen(
 private fun MineScreen(
     isBikaLoggedIn: Boolean,
     historyCount: Int,
+    favoriteCount: Int,
+    downloadCount: Int,
     onOpenHistory: () -> Unit,
+    onOpenFavorites: () -> Unit,
+    onOpenDownloads: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAbout: () -> Unit,
 ) {
@@ -1070,7 +1099,13 @@ private fun MineScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                QuickTile("收藏", R.drawable.ic_bookmarks, Modifier.weight(1f))
+                QuickTile(
+                    label = "收藏",
+                    iconRes = R.drawable.ic_bookmarks,
+                    modifier = Modifier.weight(1f),
+                    subtitle = if (favoriteCount > 0) "$favoriteCount 条" else "暂无收藏",
+                    onClick = onOpenFavorites,
+                )
                 QuickTile(
                     label = "历史",
                     iconRes = R.drawable.ic_history,
@@ -1078,7 +1113,13 @@ private fun MineScreen(
                     subtitle = if (historyCount > 0) "$historyCount 条" else "暂无记录",
                     onClick = onOpenHistory,
                 )
-                QuickTile("下载", R.drawable.ic_arrow_down, Modifier.weight(1f))
+                QuickTile(
+                    label = "下载",
+                    iconRes = R.drawable.ic_arrow_down,
+                    modifier = Modifier.weight(1f),
+                    subtitle = if (downloadCount > 0) "$downloadCount 项" else "暂无下载",
+                    onClick = onOpenDownloads,
+                )
                 QuickTile(
                     label = "设置",
                     iconRes = R.drawable.ic_settings_24,

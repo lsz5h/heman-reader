@@ -51,6 +51,8 @@ data class MangaPage(
     val jmScrambleId: String? = null,
     /** Empty string omits the Referer header (Bika CDN); Pixiv keeps its default. */
     val imageReferer: String = "https://www.pixiv.net/",
+    /** Absolute path to a UnifiedDownloads page file; used for offline reading. */
+    val localPath: String? = null,
 )
 
 data class BikaUnifiedDetail(
@@ -277,6 +279,113 @@ class NativeDetailViewModel @Inject constructor(
             } catch (e: Exception) {
                 NativeReaderState.Error(e.message?.takeIf { it.isNotBlank() } ?: "取页失败")
             }
+        }
+    }
+
+    /**
+     * Resolve the current work/chapter into a durable page request. The actual
+     * image transfer is handled by UnifiedDownloads so it can be observed from
+     * "我的 → 下载" and reused for offline reading.
+     */
+    suspend fun enqueueDownload(
+        item: UnifiedSearchItem,
+        selectedChapterOrder: Int? = null,
+        useOriginal: Boolean = false,
+    ): String {
+        return try {
+            val request = when (val current = state) {
+                is NativeDetailState.Jm -> {
+                    val data = jmClient.pages(item.id)
+                    val pages = data.pages.map { page ->
+                        UnifiedDownloadPage(
+                            page = page.page,
+                            sourceUrl = page.url,
+                            jmAlbumId = data.id,
+                            jmScrambleId = data.scrambleId,
+                            referer = "https://www.cdnbtd.net/",
+                        )
+                    }
+                    if (pages.isEmpty()) return "这个作品暂时没有可下载的页面"
+                    UnifiedDownloadRequest(
+                        source = UnifiedSource.JM,
+                        workId = item.id,
+                        title = current.detail.title,
+                        author = current.detail.authors.joinToString(" / ").ifBlank { item.author },
+                        coverUrl = item.coverUrl,
+                        mediaKind = "漫画",
+                        pages = pages,
+                    )
+                }
+                is NativeDetailState.Pixiv -> {
+                    val urls = if (useOriginal && current.detail.pageOriginalUrls.isNotEmpty()) {
+                        current.detail.pageOriginalUrls
+                    } else {
+                        current.detail.pageUrls
+                    }
+                    if (urls.isEmpty()) return "这个作品暂时没有可下载的图片"
+                    UnifiedDownloadRequest(
+                        source = UnifiedSource.PIXIV,
+                        workId = item.id,
+                        title = current.detail.title,
+                        author = current.detail.author.ifBlank { item.author },
+                        coverUrl = current.detail.coverUrl ?: item.coverUrl,
+                        mediaKind = current.detail.mediaKind,
+                        pages = urls.mapIndexed { index, url ->
+                            UnifiedDownloadPage(
+                                page = index + 1,
+                                sourceUrl = url,
+                                referer = "https://www.pixiv.net/",
+                            )
+                        },
+                    )
+                }
+                is NativeDetailState.Bika -> {
+                    val chapter = current.chapters.firstOrNull { it.order == selectedChapterOrder }
+                        ?: current.chapters.firstOrNull { it.order == 1 }
+                        ?: current.chapters.firstOrNull()
+                        ?: return "这部作品暂时没有可下载的章节"
+                    val pages = mutableListOf<UnifiedDownloadPage>()
+                    var apiPage = 1
+                    var totalApiPages = 1
+                    while (apiPage <= totalApiPages && apiPage <= 200) {
+                        val response = bika.getChapterPages(item.id, chapter.order, apiPage)
+                        val pageData = response.imagePages
+                        totalApiPages = pageData.pages.coerceAtLeast(1)
+                        val mapped = pageData.docs
+                            .map { it.media.originalImageUrl }
+                            .filter { it.startsWith("http") }
+                            .mapIndexed { index, url ->
+                                UnifiedDownloadPage(
+                                    page = pages.size + index + 1,
+                                    sourceUrl = url,
+                                    referer = "",
+                                )
+                            }
+                        pages += mapped
+                        if (pageData.docs.isEmpty() || mapped.isEmpty()) break
+                        apiPage += 1
+                    }
+                    if (pages.isEmpty()) return "这一话没有可下载的页面"
+                    UnifiedDownloadRequest(
+                        source = UnifiedSource.BIKA,
+                        workId = item.id,
+                        title = current.detail.title,
+                        author = current.detail.author,
+                        coverUrl = current.detail.coverUrl ?: item.coverUrl,
+                        mediaKind = null,
+                        chapterOrder = chapter.order,
+                        chapterTitle = chapter.title,
+                        pages = pages,
+                    )
+                }
+                else -> return "详情尚未加载完成"
+            }
+            if (UnifiedDownloads.enqueue(request)) "已加入下载队列"
+            else "已经在下载列表中"
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.message?.takeIf { it.isNotBlank() }?.take(160) ?: "下载准备失败"
         }
     }
 

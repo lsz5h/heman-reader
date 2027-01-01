@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
@@ -63,6 +64,30 @@ internal object JmPageLoader {
         }
         val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
             ?: throw IOException("图片解码失败")
+        return decoded.asImageBitmap()
+    }
+
+    /**
+     * Load a page that was previously saved by UnifiedDownloads. JM files are
+     * still sliced, so the same album/scramble metadata is applied to the
+     * local bytes; other sources are plain images.
+     */
+    fun loadLocal(
+        localPath: String,
+        albumId: String? = null,
+        scrambleId: String? = null,
+        pageUrl: String = "",
+    ): ImageBitmap {
+        val file = File(localPath)
+        if (!file.isFile) throw IOException("离线图片不存在：${file.name}")
+        val bytes = file.readBytes()
+        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            ?: throw IOException("离线图片解码失败")
+        if (albumId != null && scrambleId != null) {
+            val result = descrambleIfNeeded(decoded, albumId, scrambleId, pageUrl)
+            if (result !== decoded) decoded.recycle()
+            return result.asImageBitmap()
+        }
         return decoded.asImageBitmap()
     }
 

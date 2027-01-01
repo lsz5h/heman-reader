@@ -271,4 +271,49 @@ class SearchKeywordPlannerTest {
         assertNull(raw.kind)
         assertFalse(raw.plan.matchesText("葬送的芙莉莲"))
     }
+
+    @Test
+    fun excludedTagIsNotSentToPixivAndFiltersLocalMatches() {
+        val work = SearchKeywordPlanner.chipForQuery("葬送的芙莉莲")
+        val tag = SearchKeywordPlanner.chipForTag("巨乳")
+        val excluded = SearchKeywordPlanner.chipForTag("全彩")?.withExcluded(true)
+        assertNotNull(work)
+        assertNotNull(tag)
+        assertNotNull(excluded)
+        val intent = SearchIntent(listOf(work, tag, excluded))
+
+        assertEquals("葬送的芙莉莲 巨乳 -全彩", intent.display)
+        assertEquals(listOf(tag.key), intent.tagFilters.map { it.key })
+        assertEquals(listOf(excluded.key), intent.excludeTagFilters.map { it.key })
+        assertEquals("葬送のフリーレン 巨乳", intent.serverQueryFor(UnifiedSource.PIXIV))
+        assertTrue(intent.usesClientFilter(UnifiedSource.PIXIV))
+
+        val bika = UnifiedSearchItem(
+            source = UnifiedSource.BIKA,
+            id = "1",
+            title = "葬送的芙莉莲",
+            author = "作者",
+            tags = listOf("巨乳", "全彩"),
+        )
+        assertFalse(intent.matches(bika, UnifiedSource.BIKA))
+        assertTrue(intent.matches(bika.copy(tags = listOf("巨乳", "白发")), UnifiedSource.BIKA))
+
+        val pixiv = bika.copy(source = UnifiedSource.PIXIV)
+        assertFalse(intent.matches(pixiv, UnifiedSource.PIXIV))
+        assertTrue(intent.matches(pixiv.copy(tags = listOf("巨乳")), UnifiedSource.PIXIV))
+
+        // JM tag exclusions are applied by result-ID subtraction in the ViewModel;
+        // metadata matching only checks the non-tag portion of the intent.
+        assertTrue(intent.matches(bika.copy(source = UnifiedSource.JM, tags = emptyList()), UnifiedSource.JM))
+    }
+
+    @Test
+    fun tagChipForcesTagKindEvenWhenTheTextIsAlsoAWorkTitle() {
+        val tag = SearchKeywordPlanner.chipForTag("日常")
+        assertNotNull(tag)
+        assertEquals("tag", tag.kind)
+        assertEquals("日常", tag.display)
+        assertTrue(tag.key.contains(":tag:"))
+    }
+
 }

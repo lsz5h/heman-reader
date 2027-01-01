@@ -4,7 +4,7 @@ Status reflects the `v0.13.0-beta.1` source snapshot. Items are ordered by user 
 
 ## P0 — finish the “one app” foundation
 
-- [x] **Unified Bika detail/reading entry from search (v0.8).** Bika search results open the shared `NativeDetailScreen` with a native chapter catalogue and reuse `UnifiedMangaReader`; likes, favourites, comments and downloads stay in Bika's full native source tab.
+- [x] **Unified Bika detail/reading entry from search (v0.8).** Bika search results open the shared `NativeDetailScreen` with a native chapter catalogue and reuse `UnifiedMangaReader`; source-account likes, favourites and comments stay in Bika's full native source tab. Local favourites and downloads are separate unified features.
 - [x] **Unified layered back handling (v0.13):** system back pops native detail/reader, overlays and each source's own inner stack first, then returns to unified Home from Search/Mine or Bika's root instead of closing the Activity. Bika's login overlay is hosted inside the unified shell, while the full Bika app remains an explicit entry.
 - [ ] **Native settings adapters for JM and Pixiv**: bridge source `localStorage`/settings through a typed JS bridge, categorise into Appearance, Reader, Account, Network, Downloads, Privacy, Advanced; source pages remain fallback for unsupported options.
 - [x] **One-shot route latency tests (v0.11):** concurrent real search probes for every JM host and Pixiv HibiAPI node, per-line ms / timeout display and a fastest-successful hint; Bika's native DNS page exposes its own IP latency test.
@@ -16,13 +16,14 @@ Status reflects the `v0.13.0-beta.1` source snapshot. Items are ordered by user 
 - [x] **Unified local watch history (v0.10):** cross-source rows with source badge, cover, last-viewed time and saved reader progress; stored only on-device (max 100 works).
 - [x] **Native cross-source home feed (v0.13):** mixed hero carousel plus Pixiv daily, JM random and logged-in Bika weekly shelves; original full-app entries stay at the bottom.
 - [x] **Flat accent theme and immersive reader controls (v0.13):** neutral base with eight accent colours, flatter surfaces, controls/system bars hidden while reading.
-- [ ] Unified favourites (source-specific today).
-- [ ] Unified download queue and local library; blob/data download bridge for WebView sources.
+- [x] **Local favourites (first version):** heart toggle on native details, local list in My → 收藏, source badge/cover/time, open detail and remove. Source-account favourites remain source-specific.
+- [x] **Unified download queue + offline reader (first version):** JM/Pixiv works and Bika selected chapters download page files to app-private storage; My → 下载 supports progress, cancel, retry, delete and offline reading. Queue resumes interrupted tasks on next app launch; there is no CBZ export, WorkManager/foreground service or blob/data bridge for WebView sources yet.
 - [ ] Pixiv illustration viewer: pinch zoom, save/share, multi-page original viewer polish.
 - [ ] Pixiv novels (detail + native reader), or a clear source-page fallback.
 - [x] **Segmented search loading (v0.11):** Bika / JMComic3 / Pixiv server pages append independently with auto-load near the grid end and a manual 「加载更多」 fallback; de-duplicated cards stay on screen on a later-page error.
 - [x] **Canonical search prompts + per-source language mapping (v0.11.2):** unified Chinese chips map to Bika/JM Chinese titles and Pixiv Japanese tags; unknown words pass through; history aliases normalize; pagination keeps the applied variant.
-- [x] **Scalable multilingual dictionary + type-ahead candidate chooser (v0.12.0):** 802-entry JSON asset generated from AniList + bangumi-data + curated seeds; input suggestions, ambiguity handling and `planById` candidate selection.
+- [x] **Scalable multilingual dictionary + type-ahead candidate chooser (v0.12.0+):** 867-entry curated base plus 2750-entry Danbooru-derived extension; input suggestions, ambiguity handling and `planById` candidate selection.
+- [x] **Tag actions, exclusions and saved searches (first version):** detail tag sheet (add/exclude/new search), excluded chips, undo snackbar, local saved searches with source query plans.
 - [ ] Dictionary online update channel + user-local alias editor/import; optional opt-in long-tail resolver (planned follow-ups).
 - [ ] Search result type filters (illustration / manga / novel) and further source-specific filters.
 - [ ] Unified reader settings (direction, brightness, auto-append etc.).
