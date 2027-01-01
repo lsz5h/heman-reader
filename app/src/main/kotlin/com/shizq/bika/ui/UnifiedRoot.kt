@@ -42,6 +42,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Person
@@ -86,8 +87,9 @@ import java.util.Locale
 // destinations. Content sources are reached from Home / Search and shown as
 // focused source screens with the compact top source bar.
 private const val TAB_HOME = 0
-private const val TAB_SEARCH = 1
-private const val TAB_MINE = 2
+private const val TAB_DISCOVER = 1
+private const val TAB_SEARCH = 2
+private const val TAB_MINE = 3
 internal const val BIKA_SOURCE_TAB = 10
 internal const val JM_SOURCE_TAB = 11
 internal const val PIXIV_SOURCE_TAB = 12
@@ -359,7 +361,9 @@ fun UnifiedRoot(
             // their own handlers and are not active here.
             BackHandler(
                 enabled = detailItem == null && overlay == null &&
-                    (selectedTab == TAB_SEARCH || selectedTab == TAB_MINE),
+                    (selectedTab == TAB_DISCOVER ||
+                        selectedTab == TAB_SEARCH ||
+                        selectedTab == TAB_MINE),
             ) {
                 if (selectedTab == TAB_SEARCH && searchReturnDetail != null) {
                     nativeDetail = searchReturnDetail
@@ -490,6 +494,13 @@ fun UnifiedRoot(
                         viewModel = homeViewModel,
                     )
                 }
+                TAB_DISCOVER -> {
+                    UnifiedDiscoverScreen(
+                        isBikaLoggedIn = isLoggedIn,
+                        onOpenResult = { item -> nativeDetail = item },
+                        onOpenBikaLogin = { openBikaLogin() },
+                    )
+                }
                 TAB_SEARCH -> UnifiedSearchScreen(
                     isBikaLoggedIn = isLoggedIn,
                     onOpenResult = { item ->
@@ -597,7 +608,7 @@ fun UnifiedRoot(
 }
 
 // ---------------------------------------------------------------------------
-// Bottom dock: app-level destinations only (首页 / 搜索 / 我的)
+// Bottom dock: app-level destinations only (首页 / 发现 / 搜索 / 我的)
 // ---------------------------------------------------------------------------
 
 @Composable
@@ -619,6 +630,7 @@ private fun UnifiedBottomBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             DockItem("首页", null, Icons.Filled.Home, MaterialTheme.colorScheme.primary, selectedTab == TAB_HOME) { onSelect(TAB_HOME) }
+            DockItem("发现", null, Icons.Filled.Explore, MaterialTheme.colorScheme.primary, selectedTab == TAB_DISCOVER) { onSelect(TAB_DISCOVER) }
             DockItem("搜索", null, Icons.Filled.Search, MaterialTheme.colorScheme.primary, selectedTab == TAB_SEARCH) { onSelect(TAB_SEARCH) }
             DockItem("我的", null, Icons.Filled.Person, MaterialTheme.colorScheme.primary, selectedTab == TAB_MINE) { onSelect(TAB_MINE) }
         }
@@ -796,6 +808,10 @@ private fun SourceTopBar(
                     SourceMenuItem("首页", "三原色 · 全部来源", null, MaterialTheme.colorScheme.primary, selected = false, navIcon = Icons.Filled.Home) {
                         menuExpanded = false
                         onSwitchSource(TAB_HOME)
+                    }
+                    SourceMenuItem("发现", "三源榜单与频道", null, MaterialTheme.colorScheme.primary, selected = false, navIcon = Icons.Filled.Explore) {
+                        menuExpanded = false
+                        onSwitchSource(TAB_DISCOVER)
                     }
                     SourceMenuItem("搜索", "统一搜索三个来源", null, MaterialTheme.colorScheme.primary, selected = false, navIcon = Icons.Filled.Search) {
                         menuExpanded = false

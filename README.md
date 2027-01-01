@@ -63,6 +63,7 @@
 ## v0.11 / v0.11.1 / v0.11.2 / v0.12 / v0.13 新功能 · What's new
 
 - **原生内容首页（v0.13.0-beta.1）**：首页顶部是品牌和搜索，下面是三来源混合的“今日推荐”大图轮播，再往下是各来源栏目——Pixiv 日榜、JMComic3 随机推荐、Bika 周榜（仅登录后加载）。未登录时不请求 Bika 的登录接口，而是显示“登录后加载周榜与随机推荐”；原版完整应用入口仍在首页最下方。新的扁平主题、8 个主题色和阅读时自动隐藏控件/系统栏也已加入。
+- **三源统一发现页（本地开发版）**：底部导航新增“发现”。三个来源使用同一套来源标签、榜单/频道切换和作品网格，点作品仍进入统一原生详情。Bika 有日榜/周榜/月榜，以及推荐、最近更新、随机和内置频道；JM 有周排行/月排行/总排行、分类和热门标签；Pixiv 有日榜/周榜/月榜/男性向榜和热门标签。Bika 的榜单与频道需要登录（未登录会直接显示登录提示，不发匿名请求）；JM/Pixiv 不依赖 Bika 账号。频道横向滚动位置在切换来源或榜单/频道时会回到开头。
 - **标签筛选与保存搜索（本地开发版）**：详情页标签点击弹出“添加到当前搜索 / 排除这个标签 / 全新搜索”；排除芯片单独标注，多芯片和排除条件可以保存为命名搜索，并在搜索首页一键打开；从详情添加、排除或新建搜索后提供撤销提示。搜索历史仍只保存单关键词。
 - **本机收藏与统一下载（本地开发版）**：详情页标题信息下方的同一排操作里是“收藏 / 下载”（Bika 下载当前选中章节，JM/Pixiv 下载整部作品；Pixiv 下载跟随当前标准/原图切换），顶部和底部不再分别放收藏和下载。我的 → 收藏支持按来源筛选，并在有观看历史时显示“继续阅读”进度；我的 → 下载支持按来源筛选、查看进度/完成状态、取消/重试/删除并离线阅读。文件保存在应用私有目录；下载队列在应用进程存活时运行，被系统结束后下次启动会继续未完成任务。“仅 Wi‑Fi / 最大并发章节数”现在同时作用于 Bika 原生下载和统一详情下载；统一详情下载开启仅 Wi‑Fi 且当前不在 Wi‑Fi 时会失败，可在下载列表重试。Bika 页面读取和图片下载共用 Bika 原生的图片客户端、DirectDns 和同一份备用图床表，会自动回退到可用线路，不再在 UI 层另建一套手动线路。
 - **统一存储、来源与分流界面（本地开发版）**：设置中心 → 缓存与下载 → 存储与缓存改为三原色原生页面，统一显示 Coil 图片缓存、Bika 原生下载和统一下载的体积、数量与条目，支持按项、按来源以及清理全部下载（均有确认）；清理图片缓存不影响收藏和离线文件。设置里的来源入口改为 Bika、JMComic3、Pixiv Viewer 三张同级来源卡。线路与分流页也使用同一套来源卡，Bika 的 DNS 候选、测速、最低延迟应用和恢复默认直接内嵌，不再跳转旧 DNS 页面；三个来源的候选列表默认收起，当前选择与操作按钮保持在同一视觉层级。主页下拉刷新会给每个来源设置上限（Bika 8 秒、其余来源 10 秒）；Bika 周榜与随机推荐并发取数并优先周榜，失败来源保留旧栏目并给出提示，刷新指示器在成功、失败或取消时都会复位。
@@ -205,6 +206,7 @@ Most Sanyuanse-specific code lives in `app/src/main/kotlin/com/shizq/bika/ui/`:
 |---|---|
 | `UnifiedRoot.kt` | App-level scaffold, tabs, persistent WebViews, native overlays, settings/routing entry points |
 | `UnifiedHomeViewModel.kt` / `UnifiedHomeScreen.kt` | Native home feed: mixed hero, Pixiv/JM/Bika shelves, login hint and failure retry |
+| `UnifiedDiscoverViewModel.kt` / `UnifiedDiscoverScreen.kt` | Three-source discovery page: ranking modes, channels, hot tags and a shared native result grid |
 | `UnifiedStorageScreen.kt` | App-level native storage centre: Coil cache, Bika native downloads and unified downloads with confirmed cleanup actions |
 | `BikaLoginOverlay.kt` | Bika login/registration flow hosted inside the unified shell without mounting the full Bika content graph |
 | `UnifiedSearchViewModel.kt` | Concurrent three-source search orchestration, per-source state, retry and search-history state |

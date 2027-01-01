@@ -37,6 +37,11 @@ internal data class PixivSearchPage(
     val hasMore: Boolean = false,
 )
 
+internal data class JmDiscoverCategory(
+    val name: String,
+    val slug: String,
+)
+
 data class JmAlbumDetail(
     val id: String,
     val title: String,
@@ -382,6 +387,61 @@ internal class JmSearchClient(
         }
     }
 
+    /**
+     * JM's category listing. The `slug` is the `c` parameter used by
+     * `categories/filter`; the first "最新A漫" entry has an empty slug.
+     */
+    suspend fun categories(): List<JmDiscoverCategory> = withContext(Dispatchers.IO) {
+        val data = requestWithFallback("categories", emptyMap())
+        (data["categories"] as? JsonArray).orEmpty().mapNotNull { element ->
+            val obj = element as? JsonObject ?: return@mapNotNull null
+            val name = obj["name"].asText()?.trim().orEmpty()
+            if (name.isEmpty()) return@mapNotNull null
+            JmDiscoverCategory(
+                name = name,
+                slug = obj["slug"].asText()?.trim().orEmpty(),
+            )
+        }.distinctBy { it.slug to it.name }
+    }
+
+    /** The short list of tags JM shows above its category list. */
+    suspend fun hotTags(): List<String> = withContext(Dispatchers.IO) {
+        requestElementWithFallback("hot_tags", emptyMap()).jsonArray
+            .mapNotNull { it.asText()?.trim()?.takeIf(String::isNotEmpty) }
+            .distinct()
+    }
+
+    /**
+     * Authenticated JM discovery list. `sort` maps to the source's `o`
+     * parameter (`mp_w` weekly, `mv_m` monthly, `mv` all-time) and
+     * `categorySlug` maps to `c`. An empty category slug means all works.
+     */
+    suspend fun discover(
+        sort: String,
+        categorySlug: String = "",
+        page: Int = 1,
+    ): List<UnifiedSearchItem> = withContext(Dispatchers.IO) {
+        val data = requestWithFallback(
+            "categories/filter",
+            mapOf(
+                "page" to page.toString(),
+                "o" to sort,
+                "c" to categorySlug,
+            ),
+        )
+        val items = (data["content"] as? JsonArray).orEmpty().mapNotNull { element ->
+            (element as? JsonObject)?.let(::itemFromJson)
+        }
+        if (items.isEmpty()) return@withContext items
+        try {
+            attachCovers(JmSearchPage(items = items, total = items.size)).items
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            items
+        }
+    }
+
     private fun requestWithFallback(
         endpoint: String,
         params: Map<String, String>,
@@ -606,17 +666,33 @@ internal class PixivSearchClient(
         }
     }
 
-    /** Pixiv daily ranking for the native home feed (no page cursor needed). */
-    suspend fun ranking(): List<UnifiedSearchItem> = withContext(Dispatchers.IO) {
+    /**
+     * Pixiv ranking. Home uses the default daily mode; discovery can request
+     * the other modes accepted by the public HibiAPI family.
+     */
+    suspend fun ranking(mode: String = "day"): List<UnifiedSearchItem> = withContext(Dispatchers.IO) {
         var lastError: Exception? = null
         for (base in orderedBases()) {
             try {
-                return@withContext rankingOnBase(base)
+                return@withContext rankingOnBase(base, mode)
             } catch (e: Exception) {
                 lastError = e
             }
         }
         throw lastError ?: IOException("Pixiv 榜单服务暂时不可用")
+    }
+
+    /** Pixiv's current trending illustration tags, used by discovery. */
+    suspend fun trendingTags(): List<String> = withContext(Dispatchers.IO) {
+        var lastError: Exception? = null
+        for (base in orderedBases()) {
+            try {
+                return@withContext trendingTagsOnBase(base)
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        throw lastError ?: IOException("Pixiv 热门标签暂时不可用")
     }
 
     fun availableBases(): List<String> = BASES
@@ -802,8 +878,8 @@ internal class PixivSearchClient(
         return PixivSearchPage(items = items, total = items.size, hasMore = hasMore)
     }
 
-    private fun rankingOnBase(base: String): List<UnifiedSearchItem> {
-        val url = "${base.trimEnd('/')}/rank?mode=day&page=1"
+    private fun rankingOnBase(base: String, mode: String): List<UnifiedSearchItem> {
+        val url = "${base.trimEnd('/')}/rank?mode=${URLEncoder.encode(mode, "UTF-8")}&page=1"
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", MOBILE_UA)
@@ -830,6 +906,36 @@ internal class PixivSearchClient(
             ?: throw IOException("Pixiv 榜单返回格式异常")
         return illusts.mapNotNull { element -> pixivItem(element) }
             .filter(::allowedByPixivPreferences)
+    }
+
+    private fun trendingTagsOnBase(base: String): List<String> {
+        val url = "${base.trimEnd('/')}/tags"
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", MOBILE_UA)
+            .header("Accept", "application/json")
+            .get()
+            .build()
+        val raw = http.newCall(request).execute().use { response ->
+            val body = response.body.string()
+            if (!response.isSuccessful) {
+                val detail = rawError(body)
+                throw IOException("Pixiv HTTP ${response.code}${detail?.let { ": $it" } ?: ""}")
+            }
+            body
+        }
+        val root = searchJson.parseToJsonElement(raw).jsonObject
+        root["error"]?.let { error ->
+            val message = (error as? JsonObject)?.get("message").asText()
+                ?: error.asText()
+                ?: "unknown"
+            throw IOException("Pixiv 节点限流/出错：$message")
+        }
+        return (root["trend_tags"] as? JsonArray).orEmpty().mapNotNull { element ->
+            (element as? JsonObject)?.get("tag").asText()
+                ?.trim()
+                ?.takeIf(String::isNotEmpty)
+        }.distinct()
     }
 
     private fun pixivItem(element: JsonElement): UnifiedSearchItem? {

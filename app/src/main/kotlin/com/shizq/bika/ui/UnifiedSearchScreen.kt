@@ -912,7 +912,7 @@ private fun SourceErrorCard(
 }
 
 @Composable
-private fun UnifiedResultCard(item: UnifiedSearchItem, onClick: () -> Unit) {
+internal fun UnifiedResultCard(item: UnifiedSearchItem, onClick: () -> Unit) {
     val style = styleOf(item.source)
     Column(
         modifier = Modifier

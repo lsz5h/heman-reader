@@ -24,9 +24,10 @@ All Sanyuanse-specific source code is in `app/src/main/kotlin/com/shizq/bika/ui/
 
 `UnifiedRoot` is a `Scaffold` with an app-level state machine:
 
-- Bottom destinations (`UnifiedBottomBar`): **首页 / 搜索 / 我的**. The dock is a compact flat Material surface; brand names are no longer top-level navigation.
+- Bottom destinations (`UnifiedBottomBar`): **首页 / 发现 / 搜索 / 我的**. The dock is a compact flat Material surface; brand names are no longer top-level navigation.
 - Content destinations:
   - `TAB_HOME` → `UnifiedHomeScreen` + `UnifiedHomeViewModel` (brand/search, mixed-source hero, Pixiv/JM/Bika shelves, full-app entries at the bottom);
+  - `TAB_DISCOVER` → `UnifiedDiscoverScreen` + `UnifiedDiscoverViewModel` (three-source ranking/channel browser);
   - `TAB_SEARCH` → `UnifiedSearchScreen`;
   - `TAB_MINE` → `MineScreen` (profile card, settings entry, planned library tiles, about);
   - `BIKA_SOURCE_TAB` → `SourceTopBar` + the original `BikaApp`;
@@ -49,6 +50,18 @@ Pull-to-refresh is bounded per source: JM and Pixiv get 10 seconds, Bika 8 secon
 - `DisposableEffect(webView)` calls `onResume()` when attached and `onPause()` when the tab is left;
 - only `UnifiedRoot`’s disposal destroys the WebViews;
 - `MainActivity` declares `configChanges` for orientation/size so rotation does not recreate the Activity and wipe the instances.
+
+### Unified discovery and rankings
+
+`UnifiedDiscoverViewModel` / `UnifiedDiscoverScreen` is the app-level `TAB_DISCOVER` destination. It uses one source-tab row and one result grid for all three sources, with a `榜单 / 频道` switch:
+
+- **Bika**: rankings use `BikaDataSource.getLeaderboard("H24" / "D7" / "D30")`; channels include `getCollections()` (推荐), `getRandomComics()` (随机本子), recent `searchComics(sort=NEWEST)` and every remaining built-in `DefaultChannels` topic via `searchComics(topic=…)`. `排行榜` and the retired `留言板` entry are excluded. Bika discovery is gated by local login state, so a logged-out user gets a login prompt instead of anonymous leaderboard requests.
+- **JM**: rankings reuse the source's category filter with `o=mp_w` (周排行), `mv_m` (月排行) or `mv` (总排行); channels are `categories/filter` categories from `/categories` plus the `/hot_tags` tag list. A tag is resolved through the existing native `JmSearchClient.search()` path, so covers and route-health behaviour stay shared with the rest of the app.
+- **Pixiv**: rankings use the `/rank` public HibiAPI endpoint with `day`, `week`, `month` and `day_male` (the modes this node family actually accepts); channels use `/tags` as the trending-tag list and resolve a selected tag through the native `PixivSearchClient.search()` path. Unsupported modes (R-18, female, original/rookie, manga-only, AI) are not offered rather than failing at click time.
+
+Ranking and channel loads are tracked per source with request tokens, so a slow old request cannot overwrite a newer tab or chip selection. Each load has a 15-second ceiling and a retry action; Ktor's request-timeout cancellation is converted to a source error only while the coroutine is active, while real cancellation still propagates. Source channel lists start from a built-in fallback (Bika is static; JM has its six main categories; Pixiv has a short tag list) and are replaced by live `/categories` + `/hot_tags` or `/tags` data when available. Channel/ranking chips are keyed by source and view so switching away and back resets horizontal scroll to the start.
+
+The grid reuses `UnifiedResultCard` and passes the selected `UnifiedSearchItem` to the existing native detail overlay, so discovery does not add a second detail/reader path. The route has no extra card or storage data; the only new public client methods are `JmSearchClient.categories()`, `JmSearchClient.hotTags()`, `JmSearchClient.discover(...)`, `PixivSearchClient.ranking(mode)` (default remains `day` for Home) and `PixivSearchClient.trendingTags()`.
 
 Assets are intercepted by `LocalAssetWebViewClient.shouldInterceptRequest`. The origins mimic each upstream Capacitor app:
 
