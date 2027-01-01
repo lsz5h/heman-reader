@@ -92,6 +92,19 @@ data class SearchIntent(val chips: List<SearchChip>) {
     val excludeTagFilters: List<SearchChip> = excludedChips.filter { it.kind == "tag" }
     val isValid: Boolean get() = includedChips.isNotEmpty()
 
+    /** Non-null only when the whole intent is one work-code chip. */
+    val workCode: SearchChip?
+        get() = includedChips.singleOrNull()?.takeIf { it.kind == SEARCH_KIND_CODE }
+
+    val workCodeTargets: Set<UnifiedSource>?
+        get() = workCode?.sourceScope
+
+    fun workCodeIdFor(source: UnifiedSource): String? {
+        val chip = workCode ?: return null
+        if (!chip.appliesTo(source)) return null
+        return chip.plan.queriesFor(source).firstOrNull()
+    }
+
     fun filtersFor(source: UnifiedSource): List<SearchChip> =
         filters.filter { it.appliesTo(source) }
 
@@ -743,6 +756,7 @@ object SearchKeywordPlanner {
         SEARCH_KIND_AUTHOR -> "作者"
         SEARCH_KIND_TEAM -> "汉化组"
         SEARCH_KIND_LANGUAGE -> "语言"
+        SEARCH_KIND_CODE -> "代号"
         "game" -> "游戏"
         else -> "候选"
     }

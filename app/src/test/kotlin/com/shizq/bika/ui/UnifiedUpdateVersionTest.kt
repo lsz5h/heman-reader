@@ -1,6 +1,7 @@
 package com.shizq.bika.ui
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -73,5 +74,18 @@ class UnifiedUpdateVersionTest {
             releaseNotesHighlights(notes, maxLines = 3),
         )
         assertEquals(emptyList<String>(), releaseNotesHighlights(null))
+    }
+
+    @Test
+    fun onlyProjectGithubReleaseDownloadsAreTrustedForInAppInstall() {
+        assertTrue(
+            isTrustedUpdateAssetUrl(
+                "https://github.com/lsz5h/sanyuanse/releases/download/v0.14.1-beta.1/" +
+                    "sanyuanse-v0.14.1-beta.1-clean-arm64-v8a.apk",
+            ),
+        )
+        assertFalse(isTrustedUpdateAssetUrl("http://github.com/lsz5h/sanyuanse/releases/download/v1/x.apk"))
+        assertFalse(isTrustedUpdateAssetUrl("https://github.com/someone/else/releases/download/v1/x.apk"))
+        assertFalse(isTrustedUpdateAssetUrl("https://example.com/sanyuanse.apk"))
     }
 }

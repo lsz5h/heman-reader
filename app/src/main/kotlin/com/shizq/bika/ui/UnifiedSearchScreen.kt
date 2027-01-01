@@ -140,7 +140,7 @@ fun UnifiedSearchScreen(
     }
     val candidateQuery = state.query.trim()
     val candidates = remember(candidateQuery, state.searchedQuery, state.chips) {
-        if (candidateQuery.isEmpty()) {
+        if (candidateQuery.isEmpty() || WorkCodeSearch.parse(candidateQuery) != null) {
             emptyList()
         } else {
             SearchKeywordPlanner.candidates(candidateQuery, limit = 6)
@@ -180,7 +180,7 @@ fun UnifiedSearchScreen(
                     onValueChange = viewModel::onQueryChange,
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = {
-                        Text(if (state.chips.isEmpty()) "搜索作品、角色、作者、标签…" else "继续添加关键词…")
+                        Text(if (state.chips.isEmpty()) "搜索作品、角色、作者、标签或代号…" else "继续添加关键词…")
                     },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     trailingIcon = {
@@ -485,6 +485,19 @@ private fun SearchIntro(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            shape = RoundedCornerShape(6.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Text(
+                "按代号搜索：纯数字同查 JM/Pixiv；Bika 用 24 位十六进制。也支持 jm:4267、pixiv:123456、bika:<id> 或作品链接。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            )
+        }
+        Spacer(Modifier.height(10.dp))
         if (savedSearches.isNotEmpty()) {
             Text(
                 "已保存搜索",
@@ -614,6 +627,12 @@ private fun SearchResults(
 ) {
     val sourceState = stateOf(state, selectedSource)
     val style = styleOf(selectedSource)
+    val isCodeSearch = state.chips.any { it.kind == SEARCH_KIND_CODE }
+    val bothCodeSourcesFound = state.chips.singleOrNull()
+        ?.takeIf { it.kind == SEARCH_KIND_CODE }
+        ?.sourceScope == setOf(UnifiedSource.JM, UnifiedSource.PIXIV) &&
+        state.jm.items.isNotEmpty() &&
+        state.pixiv.items.isNotEmpty()
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
@@ -630,6 +649,14 @@ private fun SearchResults(
                 )
             }
         }
+        if (bothCodeSourcesFound) {
+            Text(
+                "这个数字代号在 JMComic3 和 Pixiv 都有结果，点上方来源切换查看。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 4.dp),
+            )
+        }
         when {
             sourceState.loading -> Box(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -643,7 +670,9 @@ private fun SearchResults(
                     style = style,
                     message = sourceState.error,
                     canOpenBika = selectedSource == UnifiedSource.BIKA && !isBikaLoggedIn,
-                    canUseWebSearch = selectedSource == UnifiedSource.JM || selectedSource == UnifiedSource.PIXIV,
+                    canUseWebSearch = !isCodeSearch &&
+                        (selectedSource == UnifiedSource.JM || selectedSource == UnifiedSource.PIXIV),
+                    isCodeSearch = isCodeSearch,
                     onRetry = { onRetrySource(selectedSource) },
                     onOpenBika = onOpenBika,
                     onOpenWebSearch = {
@@ -664,8 +693,8 @@ private fun SearchResults(
                     chips = state.chips,
                     onRemoveChip = onRemoveChip,
                     onRetry = { onRetrySource(selectedSource) },
-                    onOpenWebSearch = if (selectedSource == UnifiedSource.JM ||
-                        selectedSource == UnifiedSource.PIXIV
+                    onOpenWebSearch = if (!isCodeSearch && (selectedSource == UnifiedSource.JM ||
+                        selectedSource == UnifiedSource.PIXIV)
                     ) {
                         {
                             onOpenWebSearch(
@@ -889,6 +918,7 @@ private fun SourceEmptyRow(
     val removable = remember(chips, source) {
         intent.filtersFor(source) + intent.excludedFiltersFor(source)
     }
+    val isCodeSearch = chips.any { it.kind == SEARCH_KIND_CODE }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(4.dp),
@@ -896,10 +926,10 @@ private fun SourceEmptyRow(
     ) {
         Column(modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
             Text(
-                if (state.scopeExcluded) {
-                    "当前筛选不适用于 ${style.label}"
-                } else {
-                    "${style.label} 没有找到结果"
+                when {
+                    state.scopeExcluded -> "当前筛选不适用于 ${style.label}"
+                    isCodeSearch -> "${style.label} 没有找到这个代号"
+                    else -> "${style.label} 没有找到结果"
                 },
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
@@ -909,6 +939,7 @@ private fun SourceEmptyRow(
             Text(
                 when {
                     state.scopeExcluded -> "所选关键词仅在其他来源生效"
+                    isCodeSearch -> "确认代号或链接是否完整；纯数字会同时查询 JM 与 Pixiv"
                     state.filteredOutCount > 0 ->
                         "有 ${state.filteredOutCount} 条原始结果，但被附加条件过滤"
                     removable.isNotEmpty() -> "附加条件可能过严"
@@ -953,6 +984,7 @@ private fun SourceErrorCard(
     message: String,
     canOpenBika: Boolean,
     canUseWebSearch: Boolean,
+    isCodeSearch: Boolean = false,
     onRetry: () -> Unit,
     onOpenBika: () -> Unit,
     onOpenWebSearch: () -> Unit,
@@ -964,7 +996,7 @@ private fun SourceErrorCard(
     ) {
         Column(modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
             Text(
-                "${style.label} 这次没有搜成",
+                if (isCodeSearch) "${style.label} 没有找到这个代号" else "${style.label} 这次没有搜成",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.error,

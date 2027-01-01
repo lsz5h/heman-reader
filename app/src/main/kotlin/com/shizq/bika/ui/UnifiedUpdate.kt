@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -28,6 +29,10 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.shizq.bika.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -40,16 +45,25 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.File
 import java.io.IOException
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /** User-visible Sanyuanse version; the upstream versionName stays 1.11.28 for package compatibility. */
-const val SANYUANSE_VERSION = "v0.14.0-beta.1"
+const val SANYUANSE_VERSION = "v0.14.1-beta.1"
 
 const val SANYUANSE_GITHUB_RELEASES_URL = "https://github.com/lsz5h/sanyuanse/releases"
 
 private const val GITHUB_RELEASES_API =
     "https://api.github.com/repos/lsz5h/sanyuanse/releases?per_page=50"
+
+private const val GITHUB_RELEASE_DOWNLOAD_PREFIX =
+    "https://github.com/lsz5h/sanyuanse/releases/"
+
+/** Only GitHub release downloads from this project may be installed in-app. */
+internal fun isTrustedUpdateAssetUrl(url: String): Boolean =
+    url.startsWith(GITHUB_RELEASE_DOWNLOAD_PREFIX, ignoreCase = true)
 
 internal enum class UnifiedReleaseStage(val rank: Int) {
     ALPHA(0),
@@ -108,6 +122,7 @@ data class UnifiedUpdateAsset(
     val name: String,
     val url: String,
     val size: Long,
+    val digest: String? = null,
 )
 
 data class UnifiedUpdateRelease(
@@ -153,8 +168,9 @@ object UnifiedUpdateMonitor {
 
 /**
  * Tiny GitHub Releases client for the in-app update card. It only reads the
- * public release list — no token, no auto-install, no silent download. The
- * user is sent to GitHub (release page or the matching ABI's APK asset).
+ * public release list — no token. The update card downloads an asset only
+ * after the user taps the download button and hands the verified APK to the
+ * Android package installer.
  */
 internal class GitHubUpdateChecker(
     private val http: OkHttpClient = OkHttpClient.Builder()
@@ -192,6 +208,7 @@ internal class GitHubUpdateChecker(
                     name = name,
                     url = url,
                     size = asset["size"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0L,
+                    digest = asset["digest"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
                 )
             }
             version to UnifiedUpdateRelease(
@@ -238,13 +255,15 @@ internal class GitHubUpdateChecker(
 }
 
 @Composable
-fun UnifiedUpdateCard() {
+fun UnifiedUpdateCard(viewModel: UnifiedUpdateViewModel = hiltViewModel()) {
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     val checker = remember { GitHubUpdateChecker() }
     var checking by remember { mutableStateOf(false) }
     val result = UnifiedUpdateMonitor.result
+    val downloadState = viewModel.state
     var error by remember { mutableStateOf<String?>(null) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onHostResumed() }
 
     fun open(url: String) {
         runCatching { uriHandler.openUri(url) }
@@ -305,7 +324,7 @@ fun UnifiedUpdateCard() {
             if (result == null && error == null && !checking) {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "从 GitHub Releases 检查新版本；由你在浏览器确认下载，不会自动安装。",
+                    "从 GitHub Releases 检查新版本；确认后可在应用内下载，完成后自动调起系统安装器。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -344,18 +363,89 @@ fun UnifiedUpdateCard() {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Button(onClick = { open(latest.url) }) { Text("打开发布页") }
-                        checked.asset?.let { asset ->
-                            Spacer(Modifier.width(4.dp))
-                            TextButton(onClick = { open(asset.url) }) {
-                                Text("下载 ${checked.deviceAbi ?: "对应"} APK")
-                            }
-                        }
+                    val download = downloadState.takeIf { it.releaseTag == latest.tag }
+                    val downloadedFile = download?.downloadedFile?.let { path ->
+                        File(path).takeIf { it.exists() }
                     }
+                    val hasDownloaded = download != null && !download.downloading && downloadedFile != null
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Button(
+                            onClick = {
+                                if (hasDownloaded) {
+                                    viewModel.installDownloaded()
+                                } else {
+                                    viewModel.startDownload(checked)
+                                }
+                            },
+                            enabled = if (hasDownloaded) {
+                                true
+                            } else {
+                                !downloadState.downloading && checked.asset != null
+                            }
+                        ) {
+                            Text(
+                                when {
+                                    hasDownloaded -> "安装"
+                                    download?.downloading == true ->
+                                        "下载中 ${(download.progress * 100).toInt().coerceIn(0, 100)}%"
+                                    else -> "下载更新"
+                                },
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
+                        TextButton(onClick = { open(latest.url) }) { Text("打开发布页") }
+                    }
+                    if (download?.downloading == true) {
+                        Spacer(Modifier.height(8.dp))
+                        LinearProgressIndicator(
+                            progress = { download.progress.coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            buildString {
+                                append("正在下载更新包：${(download.progress * 100).toInt().coerceIn(0, 100)}%")
+                                if (download.totalBytes > 0L) {
+                                    append(" · ${formatUpdateBytes(download.downloadedBytes)} / ")
+                                    append(formatUpdateBytes(download.totalBytes))
+                                }
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else if (hasDownloaded && download != null) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            when {
+                                download.installStarted -> "已调起系统安装器；如安装未完成，可点“安装”重试。"
+                                download.waitingForPermission ->
+                                    "需要允许“安装未知应用”，已打开系统设置；授权后返回会自动继续。"
+                                else -> "下载完成，正在调起系统安装器…"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    (download?.error ?: downloadState.error?.takeIf { downloadState.releaseTag == null })
+                        ?.let { message ->
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "更新包处理失败：$message",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
                     if (checked.asset == null) {
                         Text(
                             "这一版没有找到与当前设备架构匹配的 APK 直链，请到发布页手动选择对应文件。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (BuildConfig.DEBUG) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "当前是开发版。系统安装器可能因签名与正式发布包不同而拒绝覆盖安装，请先备份数据。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -417,11 +507,21 @@ fun UnifiedUpdateCard() {
 }
 
 private val CURRENT_RELEASE_HIGHLIGHTS = listOf(
-    "首页推荐只在打开应用时加载，支持顶部下拉刷新",
-    "三个搜索来源各自记住来源标签和浏览位置",
-    "Pixiv 插画一次点击图文同屏；Bika 登录留在应用内",
-    "设置中心支持统一缓存模式、全局外观与静默更新提示",
+    "应用内更新支持下载进度、SHA-256 校验与调起系统安装器",
+    "搜索支持作品代号：纯数字同查 JM/Pixiv，Bika 用 24 位十六进制",
+    "支持 jm:/pixiv:/bika: 前缀和常见作品链接直达",
+    "设置 → 应用与关于新增反馈与支持入口和诊断信息复制",
 )
+
+private fun formatUpdateBytes(bytes: Long): String {
+    if (bytes <= 0L) return "0 B"
+    val kb = 1024.0
+    return when {
+        bytes < 1024L -> "$bytes B"
+        bytes < 1024L * 1024L -> String.format(Locale.US, "%.1f KB", bytes / kb)
+        else -> String.format(Locale.US, "%.2f MB", bytes / (kb * kb))
+    }
+}
 
 /** A compact 2-4 line digest, never the full changelog. */
 internal fun releaseNotesHighlights(notes: String?, maxLines: Int = 3): List<String> {

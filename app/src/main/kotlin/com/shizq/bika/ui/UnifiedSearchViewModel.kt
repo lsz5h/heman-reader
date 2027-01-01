@@ -188,6 +188,7 @@ class UnifiedSearchViewModel @Inject constructor(
             if (state.chips.isNotEmpty()) beginSearch(SearchIntent(state.chips), force = false)
             return
         }
+        if (submitWorkCode(raw)) return
         val chips = appendChips(state.chips, chipsFromQuery(raw))
         if (chips.isEmpty()) return
         beginSearch(SearchIntent(chips), force = false)
@@ -196,9 +197,18 @@ class UnifiedSearchViewModel @Inject constructor(
     /** Used by tapping an entry in search history or a suggested chip. */
     fun submitQuery(query: String) {
         pendingUndo = null
-        val chips = chipsFromQuery(query)
+        val clean = query.trim()
+        if (clean.isEmpty()) return
+        if (submitWorkCode(clean)) return
+        val chips = chipsFromQuery(clean)
         if (chips.isEmpty()) return
         beginSearch(SearchIntent(chips), force = false)
+    }
+
+    private fun submitWorkCode(raw: String): Boolean {
+        val code = WorkCodeSearch.parse(raw) ?: return false
+        beginSearch(SearchIntent(listOf(WorkCodeSearch.chipFor(code))), force = false)
+        return true
     }
 
     /** Pick a type-ahead candidate and append it to the active chip set. */
@@ -255,6 +265,7 @@ class UnifiedSearchViewModel @Inject constructor(
 
     private fun addChip(chip: SearchChip?, source: UnifiedSource?): Boolean {
         if (state.chips.none { !it.excluded }) return false
+        if (state.chips.any { it.kind == SEARCH_KIND_CODE }) return false
         if (chip == null) return false
         val included = chip.withExcluded(false)
         val existing = state.chips.firstOrNull { sameTerm(it, chip) }
@@ -291,6 +302,7 @@ class UnifiedSearchViewModel @Inject constructor(
 
     private fun excludeChip(chip: SearchChip?, source: UnifiedSource?): Boolean {
         if (state.chips.none { !it.excluded }) return false
+        if (state.chips.any { it.kind == SEARCH_KIND_CODE }) return false
         if (chip == null) return false
         val existing = state.chips.firstOrNull { sameTerm(it, chip) }
         val previousChips = state.chips
@@ -538,6 +550,11 @@ class UnifiedSearchViewModel @Inject constructor(
         }
         cancelSearch()
         val isNewQuery = state.searchedQuery != query
+        intent.workCodeTargets?.let { targets ->
+            if (selectedSource !in targets) {
+                selectedSource = targets.minByOrNull { it.ordinal } ?: selectedSource
+            }
+        }
         val recentSearches = if (intent.chips.size == 1 && intent.includedChips.size == 1) {
             UnifiedRouting.addSearchQuery(intent.includedChips.first().display)
         } else {
@@ -566,17 +583,44 @@ class UnifiedSearchViewModel @Inject constructor(
 
     private suspend fun runBika(intent: SearchIntent) {
         val next = searchSource { fetchFirstPage(UnifiedSource.BIKA, intent) }
-        if (state.searchedQuery == intent.display) state = state.copy(bika = next)
+        if (state.searchedQuery == intent.display) {
+            state = state.copy(bika = next)
+            focusCodeSourceIfFound(intent, UnifiedSource.BIKA, next)
+        }
     }
 
     private suspend fun runJm(intent: SearchIntent) {
         val next = searchSource { fetchFirstPage(UnifiedSource.JM, intent) }
-        if (state.searchedQuery == intent.display) state = state.copy(jm = next)
+        if (state.searchedQuery == intent.display) {
+            state = state.copy(jm = next)
+            focusCodeSourceIfFound(intent, UnifiedSource.JM, next)
+        }
     }
 
     private suspend fun runPixiv(intent: SearchIntent) {
         val next = searchSource { fetchFirstPage(UnifiedSource.PIXIV, intent) }
-        if (state.searchedQuery == intent.display) state = state.copy(pixiv = next)
+        if (state.searchedQuery == intent.display) {
+            state = state.copy(pixiv = next)
+            focusCodeSourceIfFound(intent, UnifiedSource.PIXIV, next)
+        }
+    }
+
+    /**
+     * Bare numeric codes query JM and Pixiv at once. Do not leave the user
+     * staring at an empty/error default tab while the other source already
+     * has the work; switch to the first source that returns a result.
+     */
+    private fun focusCodeSourceIfFound(
+        intent: SearchIntent,
+        source: UnifiedSource,
+        next: SourceSearchState,
+    ) {
+        if (next.items.isEmpty()) return
+        val targets = intent.workCodeTargets ?: return
+        if (source !in targets || selectedSource == source) return
+        if (selectedSource !in targets) return
+        if (state.sourceStateOf(selectedSource).items.isNotEmpty()) return
+        selectedSource = source
     }
 
     /**
@@ -585,6 +629,19 @@ class UnifiedSearchViewModel @Inject constructor(
      * is stored in [SourceSearchState.appliedQuery] for retries/pagination.
      */
     private suspend fun fetchFirstPage(source: UnifiedSource, intent: SearchIntent): SourceSearchState {
+        val workCodeId = intent.workCodeIdFor(source)
+        if (workCodeId != null) {
+            val item = fetchWorkCode(source, workCodeId)
+            return SourceSearchState(
+                loading = false,
+                items = listOf(item),
+                total = 1,
+                hasMore = false,
+                nextPage = 2,
+                totalKnown = true,
+                appliedQuery = workCodeId,
+            )
+        }
         val variants = intent.variantsFor(source)
         if (variants.isEmpty()) {
             return SourceSearchState(loading = false, scopeExcluded = true, totalKnown = false)
@@ -744,6 +801,44 @@ class UnifiedSearchViewModel @Inject constructor(
             UnifiedSource.JM -> fetchJmPage(query, page)
             UnifiedSource.PIXIV -> fetchPixivPage(query, page)
         }
+
+    private suspend fun fetchWorkCode(source: UnifiedSource, id: String): UnifiedSearchItem = try {
+        when (source) {
+            UnifiedSource.JM -> jmClient.codeItem(id)
+            UnifiedSource.PIXIV -> pixivClient.codeItem(id)
+            UnifiedSource.BIKA -> {
+                val raw = bika.getComicDetails(id).comic
+                UnifiedSearchItem(
+                    source = UnifiedSource.BIKA,
+                    id = raw.id.ifBlank { id },
+                    title = raw.title.ifBlank { "未命名作品" },
+                    author = raw.author.ifBlank { "未知作者" },
+                    coverUrl = raw.thumb.originalImageUrl
+                        .takeIf { it.isNotBlank() && !it.endsWith("static/") },
+                    category = raw.categories.firstOrNull(),
+                    tags = raw.tags,
+                    description = raw.description
+                        .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
+                        .replace(Regex("<[^>]+>"), "")
+                        .replace("&nbsp;", " ")
+                        .replace("&amp;", "&")
+                        .trim(),
+                    chineseTeam = raw.chineseTeam,
+                )
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        val label = when (source) {
+            UnifiedSource.BIKA -> "哔咔 BIKA"
+            UnifiedSource.JM -> "JMComic3"
+            UnifiedSource.PIXIV -> "Pixiv"
+        }
+        throw IllegalStateException(
+            "$label 未找到或无法读取代号 $id：${e.message?.takeIf { it.isNotBlank() }?.take(140) ?: "请求失败"}",
+        )
+    }
 
     private suspend fun fetchBikaPage(query: String, page: Int): SourceSearchState {
         val blockedTags = userPreferences.userData.first().filter.blockedTags

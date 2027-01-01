@@ -1,6 +1,9 @@
 package com.shizq.bika.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -331,6 +334,7 @@ fun NativeSettingsCenter(
     prefsViewModel: UnifiedPreferencesViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val global by prefsViewModel.globalSettings.collectAsState()
     val cacheMode = UnifiedRouting.cacheMode
     val update = UnifiedUpdateMonitor.result
@@ -419,7 +423,7 @@ fun NativeSettingsCenter(
                     SettingsSection("应用")
                     SettingsActionCard(
                         title = "应用与关于",
-                        subtitle = "版本 $SANYUANSE_VERSION、检查更新、更新日志、开源声明",
+                        subtitle = "版本 $SANYUANSE_VERSION、检查更新、更新日志、反馈与支持、开源声明",
                         badge = "应用",
                         badgeColor = MaterialTheme.colorScheme.primary,
                         onClick = { onCategoryChange(SettingsCategory.ABOUT_UPDATE) },
@@ -642,6 +646,69 @@ fun NativeSettingsCenter(
                         } else {
                             "打开"
                         },
+                    )
+                    SettingsSection("反馈与支持", "GitHub Issues")
+                    SettingsActionCard(
+                        title = "问题反馈",
+                        subtitle = "崩溃、显示异常、搜索 / 下载 / 更新问题",
+                        badge = "Bug",
+                        badgeColor = MaterialTheme.colorScheme.error,
+                        onClick = {
+                            runCatching {
+                                uriHandler.openUri(
+                                    "https://github.com/lsz5h/sanyuanse/issues/new?template=bug_report.yml",
+                                )
+                            }
+                        },
+                        actionText = "打开",
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    SettingsActionCard(
+                        title = "功能建议",
+                        subtitle = "新功能与体验改进建议",
+                        badge = "建议",
+                        badgeColor = MaterialTheme.colorScheme.primary,
+                        onClick = {
+                            runCatching {
+                                uriHandler.openUri(
+                                    "https://github.com/lsz5h/sanyuanse/issues/new?template=feature_request.yml",
+                                )
+                            }
+                        },
+                        actionText = "打开",
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    SettingsActionCard(
+                        title = "复制诊断信息",
+                        subtitle = "版本、设备、系统、ABI 与当前线路；不含账号、Cookie、历史或内容",
+                        badge = "诊断",
+                        badgeColor = MaterialTheme.colorScheme.primary,
+                        onClick = {
+                            val copied = runCatching {
+                                val clipboard = context.getSystemService(ClipboardManager::class.java)
+                                    ?: return@runCatching false
+                                clipboard.setPrimaryClip(
+                                    ClipData.newPlainText(
+                                        "三原色诊断信息",
+                                        UnifiedDiagnostics.build(context),
+                                    ),
+                                )
+                                true
+                            }.getOrDefault(false)
+                            Toast.makeText(
+                                context,
+                                if (copied) "已复制诊断信息" else "复制失败，请重试",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        },
+                        actionText = "复制",
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "提交前先看 README 的 FAQ；请勿在 Issue 中填写账号、密码、Token、Cookie、露骨内容或私人历史。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp),
                     )
                     SettingsSection("关于", "$SANYUANSE_VERSION 公开版")
                     Surface(

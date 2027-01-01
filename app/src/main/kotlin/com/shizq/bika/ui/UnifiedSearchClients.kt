@@ -211,6 +211,28 @@ internal class JmSearchClient(
         )
     }
 
+    /** Native detail lookup that also resolves a cover for a work-code search card. */
+    suspend fun codeItem(id: String): UnifiedSearchItem = withContext(Dispatchers.IO) {
+        val detail = album(id)
+        val coverHost = try {
+            loadCoverHosts().firstOrNull() ?: FALLBACK_HOSTS.firstOrNull()
+        } catch (_: Exception) {
+            FALLBACK_HOSTS.firstOrNull()
+        }
+        UnifiedSearchItem(
+            source = UnifiedSource.JM,
+            id = detail.id,
+            title = detail.title,
+            author = detail.authors.joinToString(" / ").ifBlank { "未知作者" },
+            coverUrl = coverHost?.let { host ->
+                "${host.trimEnd('/')}/media/albums/${detail.id}_3x4.jpg"
+            },
+            tags = detail.tags,
+            description = detail.description,
+            mediaKind = "漫画",
+        )
+    }
+
     suspend fun pages(id: String, avoidHost: String? = null): JmReadData = withContext(Dispatchers.IO) {
         val data = requestWithFallback(
             "comic_read",
@@ -712,6 +734,21 @@ internal class PixivSearchClient(
             }
         }
         throw lastError ?: IOException("Pixiv 详情服务暂时不可用")
+    }
+
+    /** Native detail lookup for a work-code search card. */
+    suspend fun codeItem(id: String): UnifiedSearchItem {
+        val detail = illustDetail(id)
+        return UnifiedSearchItem(
+            source = UnifiedSource.PIXIV,
+            id = detail.id,
+            title = detail.title,
+            author = detail.author,
+            coverUrl = detail.coverUrl,
+            tags = detail.tags,
+            description = detail.description,
+            mediaKind = detail.mediaKind,
+        )
     }
 
     private fun detailOnBase(base: String, id: String): PixivDetail {
