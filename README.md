@@ -290,7 +290,7 @@ v0.9 及以后使用同一把发布签名密钥，可互相覆盖升级。更早
 **发现 bug 或有想法去哪说？ / Where should I report bugs or ideas?**
 请到 [GitHub Issues](https://github.com/lsz5h/sanyuanse/issues) 提交：[问题反馈](https://github.com/lsz5h/sanyuanse/issues/new?template=bug_report.yml) / [功能建议](https://github.com/lsz5h/sanyuanse/issues/new?template=feature_request.yml)。提交前请先搜索是否已有相同问题，并写明应用版本（设置 → 应用与关于）、Android 版本/机型、涉及来源、复现步骤和预期/实际结果。提交需要 GitHub 账号。
 
-**请勿在公开 Issue 中上传账号密码、Cookie/Token、露骨封面或标题、私人收藏/历史、第三方网页资源或签名文件**；作者不会通过私信索要账号或验证码。安全问题请按 [SECURITY.md](SECURITY.md) 私密报告。For bugs or ideas, use the GitHub Issue forms and include version, Android/device, source, steps and expected/actual results. Redact tokens, cookies, private history and explicit content.
+**请勿在公开 Issue 中上传账号密码、Cookie/Token、露骨封面或标题、私人收藏/历史、第三方网页资源或签名文件**；作者不会通过私信索要账号或验证码。安全问题请通过 [GitHub 私密漏洞报告](https://github.com/lsz5h/sanyuanse/security/advisories/new) 提交，详见 [SECURITY.md](SECURITY.md)。For bugs or ideas, use the GitHub Issue forms and include version, Android/device, source, steps and expected/actual results. Redact tokens, cookies, private history and explicit content.
 
 ## Getting started
 

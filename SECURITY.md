@@ -10,7 +10,7 @@ Sanyuanse is an unofficial client and stores source account credentials only ins
 
 ## Reporting
 
-- For a vulnerability in Sanyuanse's own code, use GitHub's private vulnerability reporting/Security Advisory for this repository if available. Do not open a public issue with exploit details before a fix.
+- For a vulnerability in Sanyuanse's own code, use [GitHub private vulnerability reporting](https://github.com/lsz5h/sanyuanse/security/advisories/new) for this repository. Do not open a public issue with exploit details before a fix.
 - If you accidentally committed a credential, revoke/rotate it at the source immediately; rewriting Git history does not revoke an exposed token.
 - For issues in Bika, Pixiv Viewer or third-party services, report them to the respective upstream project.
 

@@ -3,6 +3,9 @@ contact_links:
   - name: 常见问题 / FAQ
     url: https://github.com/lsz5h/sanyuanse#faq
     about: 安装、更新、数据与常见问题先看这里。
+  - name: 私密安全报告 / Security report
+    url: https://github.com/lsz5h/sanyuanse/security/advisories/new
+    about: 请勿在公开 Issue 发布漏洞细节或账号凭据。
   - name: Bika upstream
     url: https://github.com/shizq123/BIKA
     about: Bugs that reproduce in unmodified Bika belong upstream.
