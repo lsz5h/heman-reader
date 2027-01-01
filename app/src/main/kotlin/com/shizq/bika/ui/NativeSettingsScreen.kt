@@ -410,13 +410,13 @@ fun NativeSettingsCenter(
                     SettingsSection("下载", "Bika 下载任务")
                     PreferenceSwitchRow(
                         title = "仅 Wi‑Fi 下载",
-                        subtitle = "当前仅用于 Bika 原生下载；搜索详情里的统一下载暂未接入这一项。",
+                        subtitle = "同时用于 Bika 原生下载和搜索详情里的统一下载；统一详情下载未连 Wi‑Fi 时会失败并可在下载列表重试。",
                         checked = global.downloadOverWifiOnly,
                         onCheckedChange = prefsViewModel::setDownloadOverWifiOnly,
                     )
                     SettingsChoiceRow(
                         title = "最大并发下载数",
-                        subtitle = "当前仅用于 Bika 原生下载；搜索详情里的统一下载固定使用 2 个并发任务。",
+                        subtitle = "同时用于 Bika 原生下载和搜索详情里的统一下载。",
                         options = listOf(1, 2, 3, 5).map { "$it 个章节" to it },
                         selected = global.maxConcurrentDownloads,
                         onSelect = prefsViewModel::setMaxConcurrentDownloads,

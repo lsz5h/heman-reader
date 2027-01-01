@@ -322,8 +322,6 @@ private fun PixivIllustrationDetail(
             iconRes = R.drawable.ic_source_pixiv,
             accent = DetailPixivAccent,
             onBack = onBack,
-            isFavorite = isFavorite,
-            onToggleFavorite = onToggleFavorite,
         )
         LazyColumn(
             modifier = Modifier.fillMaxWidth().weight(1f),
@@ -431,19 +429,21 @@ private fun PixivIllustrationDetail(
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(
-                            onClick = { onDownload(useOriginal) },
-                            enabled = pages.isNotEmpty() && !downloadBusy,
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                        ) {
-                            Text(if (downloadBusy) "准备中…" else "下载")
-                        }
-                        TextButton(
                             onClick = { useOriginal = !useOriginal },
                             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                         ) {
                             Text(if (useOriginal) "使用标准画质" else "加载原图")
                         }
                     }
+                    Spacer(Modifier.height(10.dp))
+                    DetailActionsRow(
+                        isFavorite = isFavorite,
+                        onToggleFavorite = onToggleFavorite,
+                        downloadLabel = "下载本作",
+                        onDownload = { onDownload(useOriginal) },
+                        downloadBusy = downloadBusy,
+                        downloadEnabled = pages.isNotEmpty(),
+                    )
                     if (detail.tags.isNotEmpty()) {
                         Spacer(Modifier.height(12.dp))
                         Row(
@@ -606,13 +606,81 @@ private fun TagActionRow(
 }
 
 @Composable
+private fun DetailActionsRow(
+    isFavorite: Boolean,
+    onToggleFavorite: (() -> Unit)?,
+    downloadLabel: String,
+    onDownload: (() -> Unit)?,
+    downloadBusy: Boolean,
+    downloadEnabled: Boolean,
+) {
+    if (onToggleFavorite == null && onDownload == null) return
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onToggleFavorite != null) {
+            OutlinedButton(
+                onClick = onToggleFavorite,
+                modifier = Modifier.weight(1f).height(44.dp),
+                shape = RoundedCornerShape(6.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = if (isFavorite) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                ),
+            ) {
+                Icon(
+                    imageVector = if (isFavorite) {
+                        Icons.Rounded.Favorite
+                    } else {
+                        Icons.Rounded.FavoriteBorder
+                    },
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    if (isFavorite) "已收藏" else "收藏",
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+        if (onDownload != null) {
+            OutlinedButton(
+                onClick = onDownload,
+                enabled = downloadEnabled && !downloadBusy,
+                modifier = Modifier.weight(1f).height(44.dp),
+                shape = RoundedCornerShape(6.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_arrow_down),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    if (downloadBusy) "准备中…" else downloadLabel,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun DetailTopBar(
     sourceLabel: String,
     iconRes: Int,
     accent: ComposeColor,
     onBack: () -> Unit,
-    isFavorite: Boolean = false,
-    onToggleFavorite: (() -> Unit)? = null,
 ) {
     Surface(color = MaterialTheme.colorScheme.background) {
         Row(
@@ -643,25 +711,6 @@ private fun DetailTopBar(
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            Spacer(Modifier.weight(1f))
-            if (onToggleFavorite != null) {
-                IconButton(onClick = onToggleFavorite, modifier = Modifier.size(44.dp)) {
-                    Icon(
-                        imageVector = if (isFavorite) {
-                            Icons.Rounded.Favorite
-                        } else {
-                            Icons.Rounded.FavoriteBorder
-                        },
-                        contentDescription = if (isFavorite) "取消收藏" else "收藏",
-                        tint = if (isFavorite) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            }
         }
     }
 }
@@ -702,42 +751,24 @@ private fun DetailContent(
                 iconRes = iconRes,
                 accent = accent,
                 onBack = onBack,
-                isFavorite = isFavorite,
-                onToggleFavorite = onToggleFavorite,
             )
         },
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .padding(horizontal = 18.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Button(
                         onClick = onAction,
                         enabled = actionEnabled,
-                        modifier = Modifier.weight(1f).height(52.dp),
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
                         shape = RoundedCornerShape(6.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
                     ) {
                         Text(actionLabel, fontWeight = FontWeight.Bold)
-                    }
-                    if (onDownload != null) {
-                        OutlinedButton(
-                            onClick = onDownload,
-                            enabled = downloadEnabled && !downloadBusy,
-                            modifier = Modifier.height(52.dp),
-                            shape = RoundedCornerShape(6.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp),
-                        ) {
-                            Text(
-                                if (downloadBusy) "准备中…" else downloadLabel,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
                     }
                 }
             }
@@ -804,6 +835,15 @@ private fun DetailContent(
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
+                Spacer(Modifier.height(12.dp))
+                DetailActionsRow(
+                    isFavorite = isFavorite,
+                    onToggleFavorite = onToggleFavorite,
+                    downloadLabel = downloadLabel,
+                    onDownload = onDownload,
+                    downloadBusy = downloadBusy,
+                    downloadEnabled = downloadEnabled,
+                )
                 if (tags.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))
                     Row(

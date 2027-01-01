@@ -24,6 +24,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,8 +42,16 @@ internal fun UnifiedDownloadsScreen(
     onBack: () -> Unit,
     onOpenOffline: (UnifiedDownloadTask) -> Unit,
 ) {
+    var filterSource by remember { mutableStateOf<UnifiedSource?>(null) }
     val tasks = UnifiedDownloads.tasks
+    val selectedFilter = filterSource
+    val visible = if (selectedFilter == null) tasks else tasks.filter { it.source == selectedFilter }
     val completed = tasks.count { it.isComplete }
+    val subtitle = when {
+        tasks.isEmpty() -> "还没有下载"
+        selectedFilter == null -> "共 ${tasks.size} 项 · 已完成 $completed 项"
+        else -> "${sourceFilterLabel(selectedFilter)} · ${visible.size} 项"
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -47,7 +59,7 @@ internal fun UnifiedDownloadsScreen(
     ) {
         UnifiedLocalTopBar(
             title = "本地下载",
-            subtitle = if (tasks.isEmpty()) "还没有下载" else "共 ${tasks.size} 项 · 已完成 $completed 项",
+            subtitle = subtitle,
             iconRes = R.drawable.ic_arrow_down,
             onBack = onBack,
         )
@@ -57,17 +69,25 @@ internal fun UnifiedDownloadsScreen(
                 message = "在作品详情页点击「下载」，页面会保存到本机；完成后可在这里离线阅读。",
             )
         } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(tasks, key = { it.key }) { task ->
-                    DownloadRow(
-                        task = task,
-                        onOpenOffline = { onOpenOffline(task) },
-                        onDelete = { UnifiedDownloads.delete(task.key) },
-                    )
+            LocalSourceFilterRow(selected = filterSource, onSelect = { filterSource = it })
+            if (visible.isEmpty()) {
+                EmptyLocalState(
+                    title = "这个来源还没有下载",
+                    message = "切换来源筛选，或在作品详情页下载这个来源的内容。",
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(visible, key = { it.key }) { task ->
+                        DownloadRow(
+                            task = task,
+                            onOpenOffline = { onOpenOffline(task) },
+                            onDelete = { UnifiedDownloads.delete(task.key) },
+                        )
+                    }
                 }
             }
         }

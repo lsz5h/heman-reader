@@ -1,20 +1,27 @@
 package com.shizq.bika.ui
 
+import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.shizq.bika.core.datastore.UserPreferencesDataSource
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -24,6 +31,12 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface UnifiedDownloadSettingsEntryPoint {
+    fun userPreferences(): UserPreferencesDataSource
+}
 
 enum class UnifiedDownloadStatus { PENDING, DOWNLOADING, COMPLETED, FAILED }
 
@@ -223,8 +236,13 @@ object UnifiedDownloads {
     @Volatile
     private var scope: CoroutineScope? = null
 
-    private val jobs = mutableMapOf<String, Job>()
-    private val downloadSlots = Semaphore(2)
+    private val activeJobs = mutableMapOf<String, Job>()
+    private val waitQueue = ArrayDeque<String>()
+    private var activeCount = 0
+    @Volatile
+    private var maxConcurrent = 3
+    @Volatile
+    private var wifiOnly = false
     private val http = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -266,6 +284,7 @@ object UnifiedDownloads {
             }
             tasks = restored
             persist()
+            observeDownloadSettings(application)
             restored.filter { it.status == UnifiedDownloadStatus.PENDING }
                 .forEach { startTask(it.key) }
         }
@@ -285,7 +304,9 @@ object UnifiedDownloads {
     @Synchronized
     fun retry(key: String) {
         val task = tasks.firstOrNull { it.key == key } ?: return
-        if (task.status == UnifiedDownloadStatus.COMPLETED || jobs.containsKey(key)) return
+        if (task.status == UnifiedDownloadStatus.COMPLETED ||
+            activeJobs.containsKey(key) || waitQueue.contains(key)
+        ) return
         tasks = tasks.map {
             if (it.key == key) it.copy(status = UnifiedDownloadStatus.PENDING, error = null) else it
         }
@@ -297,64 +318,113 @@ object UnifiedDownloads {
     fun cancel(key: String) {
         val task = tasks.firstOrNull { it.key == key } ?: return
         if (task.status == UnifiedDownloadStatus.COMPLETED) return
-        jobs.remove(key)?.cancel()
+        waitQueue.remove(key)
+        activeJobs.remove(key)?.cancel()
         tasks = tasks.map {
             if (it.key == key) it.copy(status = UnifiedDownloadStatus.FAILED, error = "已取消") else it
         }
         persist()
+        drainQueue()
     }
 
     @Synchronized
     fun delete(key: String) {
         val context = appContext ?: return
-        jobs.remove(key)?.cancel()
+        waitQueue.remove(key)
+        activeJobs.remove(key)?.cancel()
         tasks = tasks.filterNot { it.key == key }
         persist()
         val directory = downloadDirectory(context, key)
         scope?.launch(Dispatchers.IO) { runCatching { directory.deleteRecursively() } }
+        drainQueue()
     }
 
     private fun persist() {
         prefs?.edit()?.putString(KEY_TASKS, encodeDownloadTasks(tasks))?.apply()
     }
 
-    private fun startTask(key: String) {
-        val currentScope = scope ?: return
-        if (jobs.containsKey(key)) return
-        val task = tasks.firstOrNull { it.key == key } ?: return
-        if (task.status == UnifiedDownloadStatus.COMPLETED) return
-        val job = currentScope.launch(start = CoroutineStart.LAZY) {
-            val self = coroutineContext[Job]
-            try {
-                downloadSlots.withPermit { downloadTask(key) }
-            } catch (e: CancellationException) {
-                if (jobs[key] === self &&
-                    tasks.any { it.key == key && it.status != UnifiedDownloadStatus.COMPLETED }
-                ) {
-                    updateTask(key) { it.copy(status = UnifiedDownloadStatus.FAILED, error = "已取消") }
-                }
-                throw e
-            } catch (e: Exception) {
-                if (jobs[key] === self) {
-                    updateTask(key) {
-                        it.copy(
-                            status = UnifiedDownloadStatus.FAILED,
-                            error = e.message?.takeIf { message -> message.isNotBlank() }
-                                ?.take(160) ?: "下载失败",
-                        )
-                    }
-                }
-            } finally {
-                if (jobs[key] === self) jobs.remove(key)
+    private fun observeDownloadSettings(application: Context) {
+        val app = application as? Application ?: return
+        val flow = runCatching {
+            EntryPointAccessors.fromApplication(
+                app,
+                UnifiedDownloadSettingsEntryPoint::class.java,
+            ).userPreferences().userData
+        }.getOrNull() ?: return
+        scope?.launch {
+            flow.collect { preferences ->
+                maxConcurrent = preferences.download.maxConcurrentDownloads.coerceIn(1, 5)
+                wifiOnly = preferences.download.overWifiOnly
+                drainQueue()
             }
         }
-        jobs[key] = job
-        job.start()
+    }
+
+    private fun networkAllowedForDownload(context: Context): Boolean {
+        if (!wifiOnly) return true
+        val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return false
+        val network = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    }
+
+    private fun startTask(key: String) {
+        val task = tasks.firstOrNull { it.key == key } ?: return
+        if (task.status == UnifiedDownloadStatus.COMPLETED) return
+        if (activeJobs.containsKey(key) || waitQueue.contains(key)) return
+        waitQueue.addLast(key)
+        drainQueue()
+    }
+
+    private fun drainQueue() {
+        val currentScope = scope ?: return
+        val limit = maxConcurrent.coerceAtLeast(1)
+        while (activeCount < limit && waitQueue.isNotEmpty()) {
+            val key = waitQueue.removeFirst()
+            if (activeJobs.containsKey(key)) continue
+            val task = tasks.firstOrNull { it.key == key } ?: continue
+            if (task.status == UnifiedDownloadStatus.COMPLETED) continue
+            activeCount++
+            val job = currentScope.launch(start = CoroutineStart.LAZY) {
+                val self = coroutineContext[Job]
+                try {
+                    downloadTask(key)
+                } catch (e: CancellationException) {
+                    if (activeJobs[key] === self &&
+                        tasks.any { it.key == key && it.status != UnifiedDownloadStatus.COMPLETED }
+                    ) {
+                        updateTask(key) { it.copy(status = UnifiedDownloadStatus.FAILED, error = "已取消") }
+                    }
+                    throw e
+                } catch (e: Exception) {
+                    if (activeJobs[key] === self) {
+                        updateTask(key) {
+                            it.copy(
+                                status = UnifiedDownloadStatus.FAILED,
+                                error = e.message?.takeIf { message -> message.isNotBlank() }
+                                    ?.take(160) ?: "下载失败",
+                            )
+                        }
+                    }
+                } finally {
+                    if (activeJobs[key] === self) activeJobs.remove(key)
+                    activeCount = (activeCount - 1).coerceAtLeast(0)
+                    drainQueue()
+                }
+            }
+            activeJobs[key] = job
+            job.start()
+        }
     }
 
     private suspend fun downloadTask(key: String) {
         val context = appContext ?: throw IllegalStateException("下载存储未初始化")
         val task = tasks.firstOrNull { it.key == key } ?: return
+        if (!networkAllowedForDownload(context)) {
+            throw IOException("仅 Wi‑Fi 下载已开启，请连接 Wi‑Fi 后重试")
+        }
         updateTask(key) { it.copy(status = UnifiedDownloadStatus.DOWNLOADING, error = null) }
         val directory = downloadDirectory(context, key)
         withContext(Dispatchers.IO) {
