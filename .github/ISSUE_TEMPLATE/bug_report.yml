@@ -1,68 +1,82 @@
-name: Bug report
-description: Something is broken or not behaving as expected in Sanyuanse
+name: 问题反馈 / Bug report
+description: 三原色出现异常或结果不符合预期 / Something is broken or not behaving as expected
 title: "[Bug] "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting! **Remove account names, tokens, cookies, device IDs and private content from logs/screenshots before posting.**
-        Please do not attach third-party APKs, proprietary web bundles or signing files.
+        感谢反馈！提交前请先搜索是否已有相同问题。
+        请删除日志、截图中的账号名、Token、Cookie、设备 ID、私人收藏/历史和露骨内容；不要上传第三方 APK、网页资源包或签名文件。
+
+        Thanks for reporting! Remove account names, tokens, cookies, device IDs, private history and explicit content before posting. Do not attach third-party APKs or web bundles.
   - type: input
     id: version
     attributes:
-      label: Sanyuanse version
-      placeholder: "e.g. v0.4.2-alpha (from Settings → About or APK filename)"
+      label: 应用版本 / Sanyuanse version
+      placeholder: "例如 v0.14.0-beta.1（设置 → 应用与关于）"
+    validations:
+      required: true
+  - type: dropdown
+    id: build
+    attributes:
+      label: 构建类型 / Build type
+      options:
+        - clean 公开版（GitHub Releases，无 JM/Pixiv 网页资源）
+        - full 内部版（含第三方网页资源）
+        - 开发版 / Debug
+        - 不确定 / Not sure
     validations:
       required: true
   - type: input
     id: device
     attributes:
-      label: Device / Android / ABI
-      placeholder: "e.g. Xiaomi ... Android 11, armeabi-v7a 32-bit (or arm64-v8a)"
+      label: 机型 / Android / ABI
+      placeholder: "例如 Xiaomi ... / Android 11 / arm64-v8a"
     validations:
       required: true
   - type: dropdown
     id: area
     attributes:
-      label: Where does it happen?
+      label: 出问题的位置 / Where does it happen?
       options:
-        - Home / navigation
-        - Search / search history
-        - Bika source
-        - JMComic3 source (web)
-        - JM native detail / reader
-        - Pixiv source (web)
-        - Pixiv native detail / gallery
-        - Settings centre
-        - Routing centre
-        - Build / installation / other
+        - 首页 / Home
+        - 发现 / Discover
+        - 搜索 / Search
+        - 哔咔 BIKA
+        - JMComic3 网页 / WebView
+        - JM 原生详情 / 阅读器
+        - Pixiv Viewer 网页 / WebView
+        - Pixiv 原生详情 / 插画查看器
+        - 设置中心 / Settings
+        - 线路与分流 / Routing
+        - 安装 / 构建 / 其他
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
-      label: Steps to reproduce
-      placeholder: "1. Open ...\n2. Tap ...\n3. See ..."
+      label: 复现步骤 / Steps to reproduce
+      placeholder: "1. 打开 ...\n2. 点击 ...\n3. 看到 ..."
     validations:
       required: true
   - type: textarea
     id: expected
     attributes:
-      label: Expected vs actual behaviour
+      label: 预期与实际结果 / Expected vs actual behaviour
     validations:
       required: true
   - type: textarea
     id: evidence
     attributes:
-      label: Screenshots / redacted logs (optional)
-      description: Remove personal data, tokens, cookies, account names and private content first.
+      label: 截图或脱敏日志（可选） / Screenshots or redacted logs (optional)
+      description: 请先去除账号、Token、Cookie、设备 ID、私人收藏/历史和露骨内容。 / Remove account data and explicit content first.
   - type: checkboxes
     id: checks
     attributes:
-      label: Checks
+      label: 确认 / Checks
       options:
-        - label: I removed account names, tokens, cookies and private content from anything I attach.
+        - label: 我已搜索过现有 Issues，并删除了附件中的账号、Token、Cookie、私人内容和露骨内容。
           required: true
-        - label: I understand Sanyuanse is an unofficial project and no third-party web bundle can be redistributed through this issue.
+        - label: 我理解三原色是非官方个人项目，不会在 Issue 中要求打包或分发第三方网页资源/APK。
           required: true

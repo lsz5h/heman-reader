@@ -4,10 +4,10 @@
 
 # 三原色 · Sanyuanse
 
-**一个原生 Android 外壳里的三源漫画 / 插画阅读器**<br>
+**一个原生 Android 外壳里的三源漫画阅读器与插画阅读器**<br>
 **One native Android reader for Bika, JMComic3 and Pixiv.**
 
-统一发现与榜单 · 按来源生效的搜索筛选 · 作者/汉化组芯片 · 本机收藏 / 下载 / 离线阅读
+开源 · 非官方第三方客户端 · 统一发现与榜单 · 按来源生效的搜索筛选 · 作者/汉化组芯片 · 本机收藏 / 下载 / 离线阅读
 
 [![release](https://img.shields.io/github/v/release/lsz5h/sanyuanse?include_prereleases&label=release&color=orange)](https://github.com/lsz5h/sanyuanse/releases)
 [![downloads](https://img.shields.io/github/downloads/lsz5h/sanyuanse/total?label=downloads&color=brightgreen)](https://github.com/lsz5h/sanyuanse/releases)
@@ -288,7 +288,9 @@ clean preview 只由公开源码构建，不携带第三方网页 bundle，所�
 v0.9 及以后使用同一把发布签名密钥，可互相覆盖升级。更早的本地 debug 签名版（v0.8 及以前）签名不同：先卸载旧的三原色/合漫再安装，这会清除旧应用数据。Uninstall pre-v0.9 debug builds first.
 
 **发现 bug 或有想法去哪说？ / Where should I report bugs or ideas?**
-用 [Issues](https://github.com/lsz5h/sanyuanse/issues)（有 bug / feature 模板）反馈，写清版本、Android 版本、机型和复现步骤。**不要**贴账号 token、Cookie 或含个人信息的截图；安全问题请按 [SECURITY.md](SECURITY.md) 私下报告。
+请到 [GitHub Issues](https://github.com/lsz5h/sanyuanse/issues) 提交：[问题反馈](https://github.com/lsz5h/sanyuanse/issues/new?template=bug_report.yml) / [功能建议](https://github.com/lsz5h/sanyuanse/issues/new?template=feature_request.yml)。提交前请先搜索是否已有相同问题，并写明应用版本（设置 → 应用与关于）、Android 版本/机型、涉及来源、复现步骤和预期/实际结果。提交需要 GitHub 账号。
+
+**请勿在公开 Issue 中上传账号密码、Cookie/Token、露骨封面或标题、私人收藏/历史、第三方网页资源或签名文件**；作者不会通过私信索要账号或验证码。安全问题请按 [SECURITY.md](SECURITY.md) 私密报告。For bugs or ideas, use the GitHub Issue forms and include version, Android/device, source, steps and expected/actual results. Redact tokens, cookies, private history and explicit content.
 
 ## Getting started
 

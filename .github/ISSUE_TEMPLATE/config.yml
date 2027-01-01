@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: 常见问题 / FAQ
+    url: https://github.com/lsz5h/sanyuanse#faq
+    about: 安装、更新、数据与常见问题先看这里。
   - name: Bika upstream
     url: https://github.com/shizq123/BIKA
     about: Bugs that reproduce in unmodified Bika belong upstream.
