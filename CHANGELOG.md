@@ -4,6 +4,55 @@
 
 This is an early source repository. Versions before `v0.4.2-alpha` were developed locally and are recorded here for context; the public source snapshot starts at `v0.5.0-alpha`.
 
+## v0.14.0-beta.1 — 2027-01-01 (unified discovery, source-scoped search, local library/storage and launch branding)
+
+**Release status**
+
+- Second `beta` tag and still a development build: `versionCode` 86 → **87**, `SANYUANSE_VERSION` `v0.13.0-beta.1` → **`v0.14.0-beta.1`** (upstream `versionName` stays 1.11.28 for package/display continuity). Published as a GitHub **pre-release**; the public download is the **clean** release build without JMComic3/Pixiv Viewer web bundles.
+- This release collects everything merged since `v0.13.0-beta.1`: unified three-source discovery, tag/saved searches, local favourites/downloads/offline reading, a larger offline dictionary and type-ahead, unified storage/source/routing pages, Bika image/DirectDns fallback, and the user-feedback fixes for search semantics, reader labels, redundant copy and launch branding.
+
+**Source-scoped search semantics**
+
+- `SearchChip` now carries an optional structured `field` (`author`, `team`, `language`, `text`) and `sourceScope`; saved searches persist both. Language aliases (中文/中文版/中文文字/汉化/汉化组/chinese/translated/translation and related spellings) apply only to Bika/JM and match title, tags, author, description and Bika's `chineseTeam`; Pixiv pure-image works are not rejected by a language chip.
+- Semantic presets now take priority over dictionary tag lookups: typing `chinese` yields the language chip “中文” instead of the unrelated tag “中文文字”, while 无码/无修正, 全彩, 长篇 and 短篇 match equivalent wording. Unscoped presets keep their localized dictionary queries (for example 全彩 → フルカラー on Pixiv); language chips use “中文” on Bika/JM.
+- Detail-page authors and translation teams are clickable (`SearchTokenActionSheet`) and become structured `author`/`team` chips scoped to their source; add-to-current, exclude and new-search actions share the same handoff. Bika `chineseTeam` is mapped into search/home/discovery items.
+- Structured filters are verified locally even when they are the only/main chip (fixes standalone 中文 returning 728 unverified Bika items and LC整合汉化组 returning 654). Sources to which no selected chip applies issue no request and show “当前筛选不适用于 …”; the search view model tracks `scopeExcluded` per source.
+- Empty results show a generic title, the number of raw results removed by extra conditions, removable filter buttons, retry, and the JM/Pixiv web-search fallback where applicable. Legacy saved “中文” tags stored as the dictionary tag 中文文字 are upgraded on decode; other saved tag chips keep their plans.
+- Existing multi-keyword chip search, include/exclude pills, undo snackbar, named saved searches, detail tag-sheet add/exclude/new-search and dictionary type-ahead/fuzzy candidate chooser remain. The offline dictionary now contains 3,617 entries (867 base + 2,750 Danbooru-derived extra).
+
+**Unified discovery**
+
+- New bottom `发现` destination (首页 / 发现 / 搜索 / 我的): three source tabs, 榜单/频道 views and a shared result grid that opens the native detail/reader. Bika has 日/周/月榜 plus 推荐, 最近更新, 随机 and built-in channels (login required, no anonymous requests); JM has 周/月/总排行 plus categories and hot tags; Pixiv has 日/周/月/男性向榜 plus trending tags. Source/view selection keeps independent state and channel chip scroll resets on change.
+
+**Local library, downloads and storage**
+
+- Local favourites (source-filterable, “继续阅读” from watch history) and unified download/offline reader first version; details put 收藏 and 下载 in one action row. JM/Pixiv download whole works and Bika downloads the selected chapter; queue honours shared Wi‑Fi-only/max-concurrency settings and resumes pending tasks on the next app launch (no CBZ export, WorkManager or foreground service yet).
+- Unified storage page combines Coil image cache, Bika native downloads and unified downloads with per-item/per-source/clear-all confirmations; clearing image cache leaves favourites and offline files untouched. Bika native downloads and unified downloads now share the same Wi‑Fi-only/concurrency settings.
+- Bika page reading and unified downloads share Bika's image client, DirectDns and fallback host table; `BikaImageHosts` keeps one last-known-good host state across Coil, page loading and downloads.
+- Unified native source settings and routing cards for Bika/JM/Pixiv; Bika DNS candidates, latency, apply-lowest and restore-default are embedded in its card. JM/Pixiv candidates are collapsed by default and their latency tests remain advisory.
+- Home pull-to-refresh uses per-source limits (Bika 8 s, JM/Pixiv 10 s), keeps failed shelves with a notice, prioritises Bika weekly over random, and always resets the spinner; tab switches no longer force a reload.
+
+**Reader, detail and branding**
+
+- The shared manga reader and loading state now use the same source label (`哔咔 BIKA`, `JMComic3`, `Pixiv Viewer`); Bika manga no longer flashes `JMComic3`. Reader-settings intro copy was removed.
+- Pixiv illustration results open the native image-pager detail with title, artist, tags and description in one page; Pixiv manga keeps the shared reader. Bika chapter selection/resume, JM route health and reader progress remain.
+- New cream-backed tricolor pinwheel mark replaces the 汉字“三” brand icon on Home/launcher, with neutral `splash_light`/`splash_dark` system backgrounds and a short Compose launch overlay (mark, 三原色 title, source line). Repeated or overlong copy was removed from Discover, source settings, routing, storage/cache and reader settings.
+
+**Verification**
+
+- Targeted NAS JVM tests: `SearchKeywordPlannerTest` 20, `UnifiedHomeFeedTest` 7, `UnifiedLocalLibraryTest` 6, `UnifiedSearchSemanticsTest` 6, `UnifiedUpdateVersionTest` 5, `UnifiedDiscoverOptionsTest` 4, `JmRouteHealthTest` 3, `UnifiedStorageScreenTest` 3 — **54 passed, 0 failed**.
+- Data-preserving development-build smoke on the Android 11 x86_64 emulator: standalone 中文 → Bika 18 / JM 66 / Pixiv scoped-out; standalone 汉化组 `LC整合汉化组` → Bika 20; `frieren zzzzzz` → “有 51 条原始结果，但被附加条件过滤” and removing the chip restored three-source results; Bika detail team chip → 全新搜索 works; Bika reader top bar shows “哔咔 BIKA · 条漫”; Discover shows no repeated hint rows; source/storage/routing copy cleanup confirmed; cold-start frames show system splash → brand overlay → Home. The existing emulator data (favourites/downloads/history) was not removed.
+- Clean release build on the NAS (`:app:assembleRelease`, 10m07s) was signed with the existing release key: v2/v3 valid, certificate SHA-256 `c579329e…b561c8` (`CN=Sanyuanse`), public cert SHA-256 `c3c56cf7…487364`. `aapt2` reports `com.shizq.bika.unified`, `versionCode 87`, `versionName 1.11.28` for all three ABIs; DEX strings contain `v0.14.0-beta.1`; each APK contains only `assets/web/README.md` with **0** JM/Pixiv web entries.
+- Authenticated Bika login/session recovery and physical-phone touch/performance were not exercised in this pass; the clean APK was not fresh-installed over the data-bearing dev emulator.
+
+**Clean release artifacts** (release-key signed; certificate `c579329e…b561c8`)
+
+| Asset | ABI | Size | SHA-256 |
+|---|---|---:|---|
+| `sanyuanse-v0.14.0-beta.1-clean-arm64-v8a.apk` | arm64-v8a | 6,858,221 bytes | `2e1e3b7fa7233e157bb184fde76b4d3de68da9b780bcf87c73072d2c2ad96a7b` |
+| `sanyuanse-v0.14.0-beta.1-clean-armeabi-v7a.apk` | armeabi-v7a | 6,858,225 bytes | `90c356bde8e060a0735a646a60c7f473afae42895fa2ccb732a96f12e6a2de92` |
+| `sanyuanse-v0.14.0-beta.1-clean-x86_64.apk` | x86_64 | 6,858,215 bytes | `52fd9b7ae22059fe45914a301056cf7d04f4d44b1c902a6b2a80c75da651fe43` |
+
 ## v0.13.0-beta.1 — 2026-12-31 (native home feed, flat theme, Bika inside the shell and navigation/session fixes)
 
 **Release status**
