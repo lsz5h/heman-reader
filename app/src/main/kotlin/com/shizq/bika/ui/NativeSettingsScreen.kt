@@ -209,13 +209,25 @@ private fun AccentColorPicker() {
     }
 }
 
+enum class SettingsCategory(val title: String) {
+    MAIN("设置中心"),
+    APPEARANCE("外观"),
+    CONTENT_PRIVACY("内容与隐私"),
+    CACHE_DOWNLOAD("缓存与下载"),
+    NETWORK("线路与网络"),
+    SOURCES("来源专属"),
+    ABOUT_UPDATE("应用与关于"),
+}
+
 /**
- * Unified settings hub. Global controls live at the top and write into one
- * shared policy; source-only controls sit underneath with an explicit scope
- * caption instead of being exposed as a raw Bika SettingsScreen.
+ * Unified settings hub. The landing page only lists categories; global and
+ * source-only controls live on separate pages, so nothing is presented as
+ * one endless list of switches.
  */
 @Composable
 fun NativeSettingsCenter(
+    category: SettingsCategory,
+    onCategoryChange: (SettingsCategory) -> Unit,
     onBack: () -> Unit,
     onOpenRouting: () -> Unit,
     onOpenStorage: () -> Unit,
@@ -231,212 +243,335 @@ fun NativeSettingsCenter(
     val cacheMode = UnifiedRouting.cacheMode
     val update = UnifiedUpdateMonitor.result
     val jmHost = UnifiedRouting.selectedJmHost
-    val pixivHost = UnifiedRouting.selectedPixivBase?.let { runCatching { Uri.parse(it).host }.getOrNull() } ?: "自动"
+    val pixivHost = UnifiedRouting.selectedPixivBase
+        ?.let { runCatching { Uri.parse(it).host }.getOrNull() } ?: "自动"
+    val themeLabel = when (global.darkThemeConfig) {
+        DarkThemeConfig.ON -> "深色"
+        DarkThemeConfig.OFF -> "浅色"
+        else -> "跟随系统"
+    }
+    val fontLabel = when {
+        global.fontScale < 0.95f -> "小"
+        global.fontScale > 1.25f -> "特大"
+        global.fontScale > 1.05f -> "大"
+        else -> "标准"
+    }
+    val contentScroll = rememberScrollState()
+    LaunchedEffect(category) {
+        contentScroll.scrollTo(0)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        SettingsTopBar("设置中心", onBack)
+        SettingsTopBar(category.title, onBack)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(contentScroll)
                 .padding(horizontal = 16.dp),
         ) {
-            SettingsSection("外观", "全局生效")
-            AccentColorPicker()
-            SettingsChoiceRow(
-                title = "深浅模式",
-                subtitle = "原生界面立即生效；JM 与 Pixiv 网页来源同步写入并保留各自页面位置。",
-                options = listOf(
-                    "跟随系统" to DarkThemeConfig.FOLLOW_SYSTEM,
-                    "浅色" to DarkThemeConfig.OFF,
-                    "深色" to DarkThemeConfig.ON,
-                ),
-                selected = global.darkThemeConfig,
-                onSelect = prefsViewModel::setDarkTheme,
-            )
-            SettingsChoiceRow(
-                title = "文字大小",
-                subtitle = "原生界面字号；网页来源不跟随此项。",
-                options = listOf(
-                    "小" to 0.85f,
-                    "标准" to 1.0f,
-                    "大" to 1.15f,
-                    "特大" to 1.3f,
-                ),
-                selected = global.fontScale,
-                onSelect = prefsViewModel::setFontScale,
-            )
-            PreferenceSwitchRow(
-                title = "返回页面过渡动画",
-                subtitle = "全局原生页面返回时使用滑动转场。",
-                checked = global.usePredictiveBack,
-                onCheckedChange = prefsViewModel::setUsePredictiveBack,
-            )
+            when (category) {
+                SettingsCategory.MAIN -> {
+                    Text(
+                        "按类别进入并修改；全局项三源共用，来源项只影响对应来源。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                    )
+                    SettingsSection("通用")
+                    SettingsActionCard(
+                        title = "外观",
+                        subtitle = "主题色、深浅模式、文字大小、返回动画\n当前：$themeLabel · ${fontLabel}字号",
+                        badge = "全局",
+                        badgeColor = MaterialTheme.colorScheme.primary,
+                        onClick = { onCategoryChange(SettingsCategory.APPEARANCE) },
+                        actionText = "进入 →",
+                    )
+                    SettingsActionCard(
+                        title = "内容与隐私",
+                        subtitle = "防截屏、Bika 屏蔽标签、Pixiv R-18/R-18G/AI/标签/画师过滤",
+                        badge = "全局+来源",
+                        badgeColor = MaterialTheme.colorScheme.primary,
+                        onClick = { onCategoryChange(SettingsCategory.CONTENT_PRIVACY) },
+                        actionText = "进入 →",
+                    )
+                    SettingsActionCard(
+                        title = "缓存与下载",
+                        subtitle = "全局缓存模式、存储与缓存、仅 Wi‑Fi 下载、并发下载\n当前：${cacheMode.label}",
+                        badge = "全局",
+                        badgeColor = MaterialTheme.colorScheme.primary,
+                        onClick = { onCategoryChange(SettingsCategory.CACHE_DOWNLOAD) },
+                        actionText = "进入 →",
+                    )
+                    SettingsActionCard(
+                        title = "线路与网络",
+                        subtitle = "Bika DNS、JMComic3 主机、Pixiv HibiAPI 节点\n当前 JM：${jmHost ?: "自动"} · Pixiv：$pixivHost",
+                        badge = "按来源",
+                        badgeColor = MaterialTheme.colorScheme.primary,
+                        onClick = { onCategoryChange(SettingsCategory.NETWORK) },
+                        actionText = "进入 →",
+                    )
+                    SettingsSection("来源")
+                    SettingsActionCard(
+                        title = "来源专属",
+                        subtitle = "Bika 签到/列表/日志、JM 网页设置、Pixiv 网页设置\n只影响对应来源",
+                        badge = "仅来源",
+                        badgeColor = Color(0xFFE9548A),
+                        onClick = { onCategoryChange(SettingsCategory.SOURCES) },
+                        actionText = "进入 →",
+                    )
+                    SettingsSection("应用")
+                    SettingsActionCard(
+                        title = "应用与关于",
+                        subtitle = "版本 $SANYUANSE_VERSION、检查更新、更新日志、开源声明",
+                        badge = "应用",
+                        badgeColor = MaterialTheme.colorScheme.primary,
+                        onClick = { onCategoryChange(SettingsCategory.ABOUT_UPDATE) },
+                        actionText = "进入 →",
+                    )
+                }
 
-            SettingsSection("缓存与下载", "全局缓存模式")
-            SettingsChoiceRow(
-                title = "缓存模式",
-                subtitle = when (cacheMode) {
-                    UnifiedCacheMode.AUTO -> "自动缓存封面、详情图和阅读页；三源共用同一策略。"
-                    UnifiedCacheMode.WIFI_ONLY -> "仅 Wi‑Fi 下写入长期缓存；移动网络仍可在线看图。"
-                    UnifiedCacheMode.OFF -> "不保留可复用的磁盘图片缓存；重复浏览会重新加载。"
-                },
-                options = UnifiedCacheMode.entries.map { it.label to it },
-                selected = cacheMode,
-                onSelect = { mode ->
-                    UnifiedRouting.updateCacheMode(mode)
-                    UnifiedCachePolicy.apply(context, force = true)
-                },
-            )
-            SettingsActionCard(
-                title = "存储与缓存",
-                subtitle = "图片缓存 · 离线漫画",
-                badge = "全局",
-                badgeColor = MaterialTheme.colorScheme.primary,
-                onClick = onOpenStorage,
-                actionText = "打开",
-            )
-            PreferenceSwitchRow(
-                title = "仅 Wi‑Fi 下载",
-                subtitle = "当前用于 Bika 下载任务；统一下载渠道接入后沿用这一项。",
-                checked = global.downloadOverWifiOnly,
-                onCheckedChange = prefsViewModel::setDownloadOverWifiOnly,
-            )
-            SettingsChoiceRow(
-                title = "最大并发下载数",
-                subtitle = "当前用于 Bika 下载任务；统一下载渠道接入后沿用这一项。",
-                options = listOf(1, 2, 3, 5).map { "$it 个章节" to it },
-                selected = global.maxConcurrentDownloads,
-                onSelect = prefsViewModel::setMaxConcurrentDownloads,
-            )
+                SettingsCategory.APPEARANCE -> {
+                    SettingsSection("主题与外观", "全局生效")
+                    AccentColorPicker()
+                    SettingsChoiceRow(
+                        title = "深浅模式",
+                        subtitle = "原生界面立即生效；JM 与 Pixiv 网页来源同步写入并保留各自页面位置。",
+                        options = listOf(
+                            "跟随系统" to DarkThemeConfig.FOLLOW_SYSTEM,
+                            "浅色" to DarkThemeConfig.OFF,
+                            "深色" to DarkThemeConfig.ON,
+                        ),
+                        selected = global.darkThemeConfig,
+                        onSelect = prefsViewModel::setDarkTheme,
+                    )
+                    SettingsChoiceRow(
+                        title = "文字大小",
+                        subtitle = "原生界面字号；网页来源不跟随此项。",
+                        options = listOf(
+                            "小" to 0.85f,
+                            "标准" to 1.0f,
+                            "大" to 1.15f,
+                            "特大" to 1.3f,
+                        ),
+                        selected = global.fontScale,
+                        onSelect = prefsViewModel::setFontScale,
+                    )
+                    PreferenceSwitchRow(
+                        title = "返回页面过渡动画",
+                        subtitle = "全局原生页面返回时使用滑动转场。",
+                        checked = global.usePredictiveBack,
+                        onCheckedChange = prefsViewModel::setUsePredictiveBack,
+                    )
+                }
 
-            SettingsSection("隐私与内容", "全局优先，来源按小字生效")
-            PreferenceSwitchRow(
-                title = "防截屏保护",
-                subtitle = "全局生效；禁止截屏并保护后台任务缩略图。",
-                checked = global.secureScreenEnabled,
-                onCheckedChange = prefsViewModel::setSecureScreenEnabled,
-            )
-            NativeContentPreferences(
-                prefsViewModel = prefsViewModel,
-                onPixivPrefsChanged = onPixivPrefsChanged,
-            )
+                SettingsCategory.CONTENT_PRIVACY -> {
+                    SettingsSection("隐私保护", "全局生效")
+                    PreferenceSwitchRow(
+                        title = "防截屏保护",
+                        subtitle = "全局生效；禁止截屏并保护后台任务缩略图。",
+                        checked = global.secureScreenEnabled,
+                        onCheckedChange = prefsViewModel::setSecureScreenEnabled,
+                    )
+                    NativeContentPreferences(
+                        prefsViewModel = prefsViewModel,
+                        onPixivPrefsChanged = onPixivPrefsChanged,
+                    )
+                }
 
-            SettingsSection("线路与网络", "按来源分区")
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable(onClick = onOpenRouting),
-                shape = RoundedCornerShape(6.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
+                SettingsCategory.CACHE_DOWNLOAD -> {
+                    SettingsSection("缓存", "全局缓存模式")
+                    SettingsChoiceRow(
+                        title = "缓存模式",
+                        subtitle = when (cacheMode) {
+                            UnifiedCacheMode.AUTO -> "自动缓存封面、详情图和阅读页；三源共用同一策略。"
+                            UnifiedCacheMode.WIFI_ONLY -> "仅 Wi‑Fi 下写入长期缓存；移动网络仍可在线看图。"
+                            UnifiedCacheMode.OFF -> "不保留可复用的磁盘图片缓存；重复浏览会重新加载。"
+                        },
+                        options = UnifiedCacheMode.entries.map { it.label to it },
+                        selected = cacheMode,
+                        onSelect = { mode ->
+                            UnifiedRouting.updateCacheMode(mode)
+                            UnifiedCachePolicy.apply(context, force = true)
+                        },
+                    )
+                    SettingsActionCard(
+                        title = "存储与缓存",
+                        subtitle = "图片缓存 · 离线漫画",
+                        badge = "全局",
+                        badgeColor = MaterialTheme.colorScheme.primary,
+                        onClick = onOpenStorage,
+                        actionText = "打开",
+                    )
+                    SettingsSection("下载", "Bika 下载任务")
+                    PreferenceSwitchRow(
+                        title = "仅 Wi‑Fi 下载",
+                        subtitle = "当前用于 Bika 下载任务；统一下载渠道接入后沿用这一项。",
+                        checked = global.downloadOverWifiOnly,
+                        onCheckedChange = prefsViewModel::setDownloadOverWifiOnly,
+                    )
+                    SettingsChoiceRow(
+                        title = "最大并发下载数",
+                        subtitle = "当前用于 Bika 下载任务；统一下载渠道接入后沿用这一项。",
+                        options = listOf(1, 2, 3, 5).map { "$it 个章节" to it },
+                        selected = global.maxConcurrentDownloads,
+                        onSelect = prefsViewModel::setMaxConcurrentDownloads,
+                    )
+                }
+
+                SettingsCategory.NETWORK -> {
+                    SettingsSection("各来源当前线路", "互不影响")
+                    Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
-                        Text(
-                            "线路与分流中心",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text("打开 →", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text(
+                                "哔咔 BIKA",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFE9548A),
+                            )
+                            Text(
+                                "DNS 直连与分流（在分流中心内调整）",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(9.dp))
+                            Text(
+                                "JMComic3",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFFF8A3D),
+                            )
+                            Text(
+                                jmHost ?: "自动（健康选线）",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(9.dp))
+                            Text(
+                                "Pixiv Viewer",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF0E9BF0),
+                            )
+                            Text(
+                                pixivHost,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
-                    Spacer(Modifier.height(6.dp))
+                    SettingsSection("调整线路", "手动选择后生效")
+                    SettingsActionCard(
+                        title = "线路与分流中心",
+                        subtitle = "Bika DNS 测速与分流 · JM 主机延迟 · Pixiv HibiAPI 节点测速",
+                        badge = "入口",
+                        badgeColor = MaterialTheme.colorScheme.primary,
+                        onClick = onOpenRouting,
+                        actionText = "打开",
+                    )
+                    Spacer(Modifier.height(8.dp))
                     Text(
-                        "哔咔：DNS 直连与分流（仅 Bika）\nJM：${jmHost ?: "自动（健康选线）"}（仅 JM）\nPixiv：${pixivHost}（仅 Pixiv）",
+                        "测速仅作参考，不会自动切换；手动点选后按来源生效。各来源线路互不影响。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
 
-            SettingsSection("应用更新", "GitHub Releases")
-            SettingsActionCard(
-                title = "应用更新",
-                subtitle = "当前 $SANYUANSE_VERSION · 启动时后台静默检查，进入后可手动检查并查看简短更新日志",
-                badge = "GitHub",
-                badgeColor = MaterialTheme.colorScheme.primary,
-                onClick = onOpenUpdate,
-                actionText = if (update?.updateAvailable == true && update.latest != null) {
-                    "有新版本 ${update.latest.tag}"
-                } else {
-                    "打开"
-                },
-            )
-
-            SettingsSection("Bika BIKA", "仅 Bika 生效")
-            PreferenceSwitchRow(
-                title = "自动签到",
-                subtitle = "仅 Bika 账号生效。",
-                checked = global.autoCheckIn,
-                onCheckedChange = prefsViewModel::setAutoCheckIn,
-            )
-            PreferenceSwitchRow(
-                title = "连续下拉自动追加",
-                subtitle = "仅 Bika 原生列表生效。",
-                checked = global.continuousScrollEnabled,
-                onCheckedChange = prefsViewModel::setContinuousScrollEnabled,
-            )
-            PreferenceSwitchRow(
-                title = "调试日志",
-                subtitle = "仅 Bika 原生日志生效。",
-                checked = global.isLoggingEnabled,
-                onCheckedChange = prefsViewModel::setLoggingEnabled,
-            )
-
-            SettingsSection("JMComic3", "仅 JM 网页生效")
-            SettingsActionCard(
-                title = "JM 网页专属设置",
-                subtitle = "语言 · 图源 · 快速通道",
-                badge = "JM",
-                badgeColor = Color(0xFFFF8A3D),
-                onClick = onOpenJmSettings,
-                actionText = "打开",
-            )
-
-            SettingsSection("Pixiv Viewer", "仅 Pixiv 网页生效")
-            SettingsActionCard(
-                title = "Pixiv 网页专属设置",
-                subtitle = "语言 · 列表布局 · 图片画质 · 直连/AppApi · RefreshToken",
-                badge = "Pixiv",
-                badgeColor = Color(0xFF0E9BF0),
-                onClick = onOpenPixivSettings,
-                actionText = "打开",
-            )
-
-            SettingsSection("关于", "$SANYUANSE_VERSION 公开版")
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(6.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text("三原色 · 三源合一", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(4.dp))
+                SettingsCategory.SOURCES -> {
+                    SettingsSection("Bika BIKA", "仅 Bika 生效")
+                    PreferenceSwitchRow(
+                        title = "自动签到",
+                        subtitle = "仅 Bika 账号生效。",
+                        checked = global.autoCheckIn,
+                        onCheckedChange = prefsViewModel::setAutoCheckIn,
+                    )
+                    PreferenceSwitchRow(
+                        title = "连续下拉自动追加",
+                        subtitle = "仅 Bika 原生列表生效。",
+                        checked = global.continuousScrollEnabled,
+                        onCheckedChange = prefsViewModel::setContinuousScrollEnabled,
+                    )
+                    PreferenceSwitchRow(
+                        title = "调试日志",
+                        subtitle = "仅 Bika 原生日志生效。",
+                        checked = global.isLoggingEnabled,
+                        onCheckedChange = prefsViewModel::setLoggingEnabled,
+                    )
+                    SettingsSection("JMComic3", "仅 JM 网页生效")
+                    SettingsActionCard(
+                        title = "JM 网页专属设置",
+                        subtitle = "语言 · 图源 · 快速通道",
+                        badge = "JM",
+                        badgeColor = Color(0xFFFF8A3D),
+                        onClick = onOpenJmSettings,
+                        actionText = "打开",
+                    )
+                    SettingsSection("Pixiv Viewer", "仅 Pixiv 网页生效")
+                    SettingsActionCard(
+                        title = "Pixiv 网页专属设置",
+                        subtitle = "语言 · 列表布局 · 图片画质 · 直连/AppApi · RefreshToken",
+                        badge = "Pixiv",
+                        badgeColor = Color(0xFF0E9BF0),
+                        onClick = onOpenPixivSettings,
+                        actionText = "打开",
+                    )
+                    Spacer(Modifier.height(8.dp))
                     Text(
-                        "基于 BIKA 1.11.28 · Pixiv Viewer（web 1.25.5）· 本地准备的 JMComic3 2.0.26 Web 资源\n个人爱好 · 非官方 · 非商业 · DeepSeek 人机协作开发。",
+                        "来源专属设置只影响对应来源，不会改动另外两个来源的偏好。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+
+                SettingsCategory.ABOUT_UPDATE -> {
+                    SettingsSection("应用更新", "GitHub Releases")
+                    SettingsActionCard(
+                        title = "应用更新",
+                        subtitle = "当前 $SANYUANSE_VERSION · 启动时后台静默检查，进入后可手动检查并查看简短更新日志",
+                        badge = "GitHub",
+                        badgeColor = MaterialTheme.colorScheme.primary,
+                        onClick = onOpenUpdate,
+                        actionText = if (update?.updateAvailable == true && update.latest != null) {
+                            "有新版本 ${update.latest.tag}"
+                        } else {
+                            "打开"
+                        },
+                    )
+                    SettingsSection("关于", "$SANYUANSE_VERSION 公开版")
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text("三原色 · 三源合一", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "基于 BIKA 1.11.28 · Pixiv Viewer（web 1.25.5）· 本地准备的 JMComic3 2.0.26 Web 资源\n个人爱好 · 非官方 · 非商业 · DeepSeek 人机协作开发。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    SettingsActionCard(
+                        title = "关于与开源声明",
+                        subtitle = "制作基础、第三方许可与来源链接",
+                        badge = "必读",
+                        badgeColor = MaterialTheme.colorScheme.primary,
+                        onClick = onOpenAbout,
+                        actionText = "打开",
+                    )
+                }
             }
-            Spacer(Modifier.height(8.dp))
-            SettingsActionCard(
-                title = "关于与开源声明",
-                subtitle = "制作基础、第三方许可与来源链接",
-                badge = "必读",
-                badgeColor = MaterialTheme.colorScheme.primary,
-                onClick = onOpenAbout,
-                actionText = "打开",
-            )
             Spacer(Modifier.height(26.dp))
         }
     }

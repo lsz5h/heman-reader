@@ -42,7 +42,7 @@
 - 校验文件：[SHA256SUMS.txt](https://github.com/lsz5h/sanyuanse/releases/download/v0.13.0-beta.1/SHA256SUMS.txt) · 发布签名公钥：[sanyuanse-release-cert.pem](https://github.com/lsz5h/sanyuanse/releases/download/v0.13.0-beta.1/sanyuanse-release-cert.pem)。各文件的 SHA-256 见下方[预览说明](#preview)。
 
 > [!WARNING]
-> **这是 beta 阶段的开发版，不是功能完整的消费级发行版；三端搜索词统一、统一收藏与统一下载仍在后续计划中。** 公开 APK 是仅由本仓库源码构建的 **clean** 版，**不包含** JMComic3 与 Pixiv Viewer 的第三方网页 bundle：这两个来源的 WebView 登录/网页页面在此预览中不可用，原生搜索、详情与阅读器只在公共接口可用时工作。Bika 的已登录章节续读与真机触控/性能也尚未完成真机验证。详见 [Known gaps](#known-gaps) 和 [FAQ](#faq)。
+> **这是 beta 阶段的开发版，不是功能完整的消费级发行版；三端关键词同步第一版已接入（本地纠错/候选 + 按来源原生搜索带入），统一收藏与统一下载仍在后续计划中。** 公开 APK 是仅由本仓库源码构建的 **clean** 版，**不包含** JMComic3 与 Pixiv Viewer 的第三方网页 bundle：这两个来源的 WebView 登录/网页页面在此预览中不可用，原生搜索、详情与阅读器只在公共接口可用时工作。Bika 的已登录章节续读与真机触控/性能也尚未完成真机验证。详见 [Known gaps](#known-gaps) 和 [FAQ](#faq)。
 
 <a id="screenshots"></a>
 

@@ -79,6 +79,7 @@ import com.shizq.bika.R
 import com.shizq.bika.feature.settings.impl.DnsSettingsScreen
 import com.shizq.bika.feature.settings.impl.StorageManagerScreen
 import com.shizq.bika.navigation.ConnectedRoute
+import com.shizq.bika.navigation.DiscoveryAction
 import java.io.FileNotFoundException
 import java.io.InputStream
 import java.util.Locale
@@ -121,6 +122,9 @@ fun UnifiedRoot(
     // "settings" | "routing" | "storage" | "about" | "history" | "bika_login" | null —
     // an overlay above the current tab. It does not change the selected source.
     var nativeOverlay by remember { mutableStateOf<String?>(null) }
+    // Settings sub-pages stay open underneath storage/routing/update/about so
+    // returning from one of those lands back on the same category.
+    var settingsCategory by remember { mutableStateOf(SettingsCategory.MAIN) }
     var bikaDnsReturn by remember { mutableStateOf("routing") }
     var aboutFromSettings by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -138,6 +142,13 @@ fun UnifiedRoot(
     val webViews = remember { mutableMapOf<String, WebView>() }
     var pendingJmSettings by remember { mutableStateOf(false) }
     var jmPageReady by remember { mutableStateOf(false) }
+    val bikaTopRoute = appState.navigator.contentBackStack.lastOrNull()
+    LaunchedEffect(bikaTopRoute) {
+        val action = (bikaTopRoute as? ConnectedRoute.FeedRoute)?.action
+        if (action is DiscoveryAction.AdvancedSearch) {
+            UnifiedSearchBridge.remember(action.name, "哔咔")
+        }
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -204,6 +215,9 @@ fun UnifiedRoot(
                     )
                 }
             },
+            onUrlChanged = { url ->
+                jmSearchQueryFromUrl(url)?.let { UnifiedSearchBridge.remember(it, "JMComic3") }
+            },
         ).also(::applyCachePolicyToWebView)
     }
 
@@ -215,6 +229,9 @@ fun UnifiedRoot(
             sourceName = "Pixiv",
             backgroundColor = Color.WHITE,
             onPageFinished = { applyWebSourceAppearance(it, "pixiv") },
+            onUrlChanged = { url ->
+                pixivSearchQueryFromUrl(url)?.let { UnifiedSearchBridge.remember(it, "Pixiv Viewer") }
+            },
         ).also(::applyCachePolicyToWebView)
     }
 
@@ -233,6 +250,15 @@ fun UnifiedRoot(
                 selectedTab = PIXIV_SOURCE_TAB
             }
         }
+    }
+
+    fun openBikaSearch(query: String) {
+        val clean = query.trim()
+        if (clean.isEmpty()) return
+        nativeOverlay = null
+        appState.navigator.navigate(ConnectedRoute.FeedRoute(DiscoveryAction.AdvancedSearch(clean)))
+        selectedTab = BIKA_SOURCE_TAB
+        UnifiedSearchBridge.remember(clean, "哔咔")
     }
 
     fun openBikaLogin() {
@@ -311,13 +337,21 @@ fun UnifiedRoot(
             BackHandler(
                 enabled = detailItem == null && overlay != null && overlay != "bika_login",
             ) {
-                nativeOverlay = when (overlay) {
-                    "routing" -> "settings"
-                    "bika_dns" -> bikaDnsReturn
-                    "storage" -> "settings"
-                    "update" -> "settings"
-                    "about" -> if (aboutFromSettings) "settings" else null
-                    else -> null
+                if (overlay == "settings" && settingsCategory != SettingsCategory.MAIN) {
+                    settingsCategory = SettingsCategory.MAIN
+                } else {
+                    nativeOverlay = when (overlay) {
+                        "routing" -> "settings"
+                        "bika_dns" -> bikaDnsReturn
+                        "storage" -> "settings"
+                        "update" -> "settings"
+                        "about" -> if (aboutFromSettings) "settings" else null
+                        "settings" -> {
+                            settingsCategory = SettingsCategory.MAIN
+                            null
+                        }
+                        else -> null
+                    }
                 }
             }
             // App-level pages sit above Home. System back should return to Home
@@ -375,7 +409,15 @@ fun UnifiedRoot(
                 )
             } else if (overlay == "settings") {
                 NativeSettingsCenter(
-                    onBack = { nativeOverlay = null },
+                    category = settingsCategory,
+                    onCategoryChange = { settingsCategory = it },
+                    onBack = {
+                        if (settingsCategory != SettingsCategory.MAIN) {
+                            settingsCategory = SettingsCategory.MAIN
+                        } else {
+                            nativeOverlay = null
+                        }
+                    },
                     onOpenRouting = { nativeOverlay = "routing" },
                     onOpenStorage = { nativeOverlay = "storage" },
                     onOpenUpdate = { nativeOverlay = "update" },
@@ -419,12 +461,22 @@ fun UnifiedRoot(
                             else -> Unit
                         }
                     },
+                    onOpenNativeSearch = { source, sourceQuery ->
+                        when (source) {
+                            UnifiedSource.BIKA -> openBikaSearch(sourceQuery)
+                            UnifiedSource.JM -> openSourceSearch(JM_SOURCE_TAB, sourceQuery)
+                            UnifiedSource.PIXIV -> openSourceSearch(PIXIV_SOURCE_TAB, sourceQuery)
+                        }
+                    },
                 )
                 TAB_MINE -> MineScreen(
                     isBikaLoggedIn = isLoggedIn,
                     historyCount = UnifiedRouting.watchHistory().size,
                     onOpenHistory = { nativeOverlay = "history" },
-                    onOpenSettings = { nativeOverlay = "settings" },
+                    onOpenSettings = {
+                        settingsCategory = SettingsCategory.MAIN
+                        nativeOverlay = "settings"
+                    },
                     onOpenAbout = {
                         aboutFromSettings = false
                         nativeOverlay = "about"
@@ -1167,6 +1219,7 @@ private fun createSourceWebView(
     sourceName: String,
     backgroundColor: Int,
     onPageFinished: ((WebView) -> Unit)? = null,
+    onUrlChanged: ((String) -> Unit)? = null,
 ): WebView {
     val startUri = Uri.parse(startUrl)
     val scheme = startUri.scheme ?: "https"
@@ -1204,6 +1257,7 @@ private fun createSourceWebView(
             scheme,
             host,
             onPageFinished,
+            onUrlChanged,
         )
         webChromeClient = object : WebChromeClient() {
             override fun onCreateWindow(
@@ -1250,7 +1304,22 @@ private class LocalAssetWebViewClient(
     private val assetScheme: String,
     private val assetHost: String,
     private val onPageFinished: ((WebView) -> Unit)? = null,
+    private val onUrlChanged: ((String) -> Unit)? = null,
 ) : WebViewClient() {
+
+    private fun notifyLocalUrl(url: String) {
+        val uri = Uri.parse(url)
+        if (assetScheme.equals(uri.scheme, ignoreCase = true) &&
+            assetHost.equals(uri.host, ignoreCase = true)
+        ) {
+            onUrlChanged?.invoke(url)
+        }
+    }
+
+    override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+        super.doUpdateVisitedHistory(view, url, isReload)
+        notifyLocalUrl(url)
+    }
 
     override fun onPageFinished(view: WebView, url: String) {
         super.onPageFinished(view, url)
@@ -1258,6 +1327,7 @@ private class LocalAssetWebViewClient(
         if (assetScheme.equals(uri.scheme, ignoreCase = true) &&
             assetHost.equals(uri.host, ignoreCase = true)
         ) {
+            onUrlChanged?.invoke(url)
             onPageFinished?.invoke(view)
         }
     }

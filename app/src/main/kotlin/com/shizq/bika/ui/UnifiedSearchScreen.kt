@@ -98,6 +98,7 @@ fun UnifiedSearchScreen(
     onOpenResult: (UnifiedSearchItem) -> Unit,
     onOpenBika: () -> Unit,
     onOpenWebSearch: (UnifiedSource, String) -> Unit,
+    onOpenNativeSearch: (UnifiedSource, String) -> Unit,
     viewModel: UnifiedSearchViewModel = hiltViewModel(),
 ) {
     val state = viewModel.state
@@ -127,6 +128,8 @@ fun UnifiedSearchScreen(
     }
     val showCandidates = candidateQuery.isNotEmpty() && candidates.isNotEmpty() &&
         (state.searchedQuery != candidateQuery || SearchKeywordPlanner.isAmbiguous(candidateQuery))
+    val syncedQuery = UnifiedSearchBridge.lastQuery
+    val syncedSource = UnifiedSearchBridge.lastSourceLabel
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -138,7 +141,7 @@ fun UnifiedSearchScreen(
                 value = state.query,
                 onValueChange = viewModel::onQueryChange,
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("搜索漫画、插画、作者…") },
+                placeholder = { Text("搜索作品、角色、作者、标签…") },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = {
                     if (state.query.isNotEmpty()) {
@@ -168,6 +171,16 @@ fun UnifiedSearchScreen(
             }
         }
 
+        if (syncedQuery.isNotBlank() && syncedQuery != state.query &&
+            syncedQuery != state.searchedQuery
+        ) {
+            SearchSyncBanner(
+                sourceLabel = syncedSource,
+                query = syncedQuery,
+                onUse = { viewModel.onQueryChange(syncedQuery) },
+            )
+        }
+
         if (state.searchedQuery == null) {
             SearchIntro(
                 recentSearches = state.recentSearches,
@@ -185,6 +198,7 @@ fun UnifiedSearchScreen(
                 onOpenResult = onOpenResult,
                 onOpenBika = onOpenBika,
                 onOpenWebSearch = onOpenWebSearch,
+                onOpenNativeSearch = onOpenNativeSearch,
                 onRetrySource = viewModel::retrySource,
                 onLoadMore = viewModel::loadMore,
             )
@@ -227,9 +241,14 @@ private fun SearchCandidatePanel(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (!candidate.subtitle.isNullOrBlank()) {
+                        val meta = buildList {
+                            add(SearchKeywordPlanner.kindLabel(candidate.kind))
+                            if (candidate.fuzzy) add("拼写近似")
+                            candidate.subtitle?.takeIf { it.isNotBlank() }?.let(::add)
+                        }.joinToString(" · ")
+                        if (meta.isNotBlank()) {
                             Text(
-                                text = candidate.subtitle,
+                                text = meta,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -239,6 +258,51 @@ private fun SearchCandidatePanel(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SearchSyncBanner(
+    sourceLabel: String?,
+    query: String,
+    onUse: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onUse),
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "来源最近搜索 · ${sourceLabel ?: "来源"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    query,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "带入查询",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
     }
 }
@@ -322,6 +386,7 @@ private fun SearchResults(
     onOpenResult: (UnifiedSearchItem) -> Unit,
     onOpenBika: () -> Unit,
     onOpenWebSearch: (UnifiedSource, String) -> Unit,
+    onOpenNativeSearch: (UnifiedSource, String) -> Unit,
     onRetrySource: (UnifiedSource) -> Unit,
     onLoadMore: (UnifiedSource) -> Unit,
 ) {
@@ -343,6 +408,10 @@ private fun SearchResults(
                 )
             }
         }
+        NativeSearchRow(
+            state = state,
+            onOpenNativeSearch = onOpenNativeSearch,
+        )
         when {
             sourceState.loading -> Box(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -359,7 +428,12 @@ private fun SearchResults(
                     canUseWebSearch = selectedSource == UnifiedSource.JM || selectedSource == UnifiedSource.PIXIV,
                     onRetry = { onRetrySource(selectedSource) },
                     onOpenBika = onOpenBika,
-                    onOpenWebSearch = { onOpenWebSearch(selectedSource, state.searchedQuery ?: query) },
+                    onOpenWebSearch = {
+                        onOpenWebSearch(
+                            selectedSource,
+                            state.sourceQueries[selectedSource] ?: state.searchedQuery ?: query,
+                        )
+                    },
                 )
             }
             sourceState.items.isEmpty() && !sourceState.hasMore -> Box(
@@ -409,6 +483,54 @@ private fun SearchResults(
                             state = sourceState,
                             style = style,
                             onLoadMore = { onLoadMore(selectedSource) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NativeSearchRow(
+    state: UnifiedSearchUiState,
+    onOpenNativeSearch: (UnifiedSource, String) -> Unit,
+) {
+    val canonical = state.searchedQuery ?: return
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)) {
+            Text(
+                "用来源自己的搜索页打开",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(5.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                UnifiedSource.entries.forEach { source ->
+                    val style = styleOf(source)
+                    val sourceQuery = state.sourceQueries[source] ?: canonical
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .clickable { onOpenNativeSearch(source, sourceQuery) },
+                        shape = RoundedCornerShape(4.dp),
+                        color = style.accent.copy(alpha = 0.12f),
+                    ) {
+                        Text(
+                            "${style.label} · $sourceQuery",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = style.accent,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                            maxLines = 1,
                         )
                     }
                 }

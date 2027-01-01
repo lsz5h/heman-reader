@@ -11,6 +11,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.text.Normalizer
 import java.util.Locale
+import kotlin.math.abs
 
 /**
  * One user intent resolved into source-specific query variants.
@@ -33,6 +34,8 @@ data class SearchCandidate(
     val id: String,
     val display: String,
     val subtitle: String?,
+    val kind: String? = null,
+    val fuzzy: Boolean = false,
 )
 
 /**
@@ -58,9 +61,19 @@ object SearchKeywordPlanner {
         val canonicalKey: String,
         val lookupKeys: Set<String>,
         val searchTexts: List<String>,
+        val searchKeys: List<String>,
+        val kind: String?,
         val sourceQueries: Map<UnifiedSource, List<String>>,
     ) {
         fun toPlan(): SearchQueryPlan = SearchQueryPlan(display, sourceQueries)
+
+        fun toCandidate(fuzzy: Boolean): SearchCandidate = SearchCandidate(
+            id = id,
+            display = display,
+            subtitle = subtitle,
+            kind = kind,
+            fuzzy = fuzzy,
+        )
     }
 
     @Volatile
@@ -168,6 +181,8 @@ object SearchKeywordPlanner {
                 canonicalKey = canonicalKey,
                 lookupKeys = keys,
                 searchTexts = searchTexts,
+                searchKeys = searchTexts.map(::lookupKey),
+                kind = obj["type"]?.jsonPrimitive?.contentOrNull,
                 sourceQueries = queries,
             )
             parsed.add(entry)
@@ -176,7 +191,14 @@ object SearchKeywordPlanner {
             }
         }
 
-        val canonical = parsed.associateBy { it.canonicalKey }
+        // Curated entries come first; never let a later generic tag/character
+        // replace an existing canonical work with the same display name.
+        val canonical = LinkedHashMap<String, AliasEntry>()
+        parsed.forEach { entry ->
+            if (!canonical.containsKey(entry.canonicalKey)) {
+                canonical[entry.canonicalKey] = entry
+            }
+        }
         entries = parsed
         byId = parsed.associateBy { it.id }
         canonicalIndex = canonical
@@ -237,13 +259,14 @@ object SearchKeywordPlanner {
     fun candidates(raw: String, limit: Int = 6): List<SearchCandidate> {
         val trimmed = cleanDisplay(raw)
         val q = lookupKey(trimmed)
-        if (q.isEmpty()) return emptyList()
+        if (q.isEmpty() || limit <= 0) return emptyList()
         val cjkQuery = hasWideScript(trimmed)
-        val scored = ArrayList<Pair<Int, AliasEntry>>()
+        val strong = ArrayList<Pair<Int, AliasEntry>>()
         entries.forEachIndexed { order, entry ->
             var best = Int.MAX_VALUE
-            for (text in entry.searchTexts) {
-                val key = lookupKey(text)
+            for (index in entry.searchTexts.indices) {
+                val text = entry.searchTexts[index]
+                val key = entry.searchKeys[index]
                 val score = when {
                     key == q -> 0
                     key.startsWith(q) -> 1
@@ -256,13 +279,48 @@ object SearchKeywordPlanner {
             }
             if (best != Int.MAX_VALUE) {
                 // bucket first, then dictionary order (popularity/manual seeds first)
-                scored.add((best * 1_000_000 + order) to entry)
+                strong.add((best * 1_000_000 + order) to entry)
             }
         }
-        scored.sortBy { it.first }
-        return scored.asSequence().map { it.second }.distinctBy { it.id }.take(limit).map { c ->
-            SearchCandidate(id = c.id, display = c.display, subtitle = c.subtitle)
-        }.toList()
+        strong.sortBy { it.first }
+        val results = ArrayList<SearchCandidate>()
+        for ((_, entry) in strong) {
+            if (results.size >= limit) break
+            results.add(entry.toCandidate(fuzzy = false))
+        }
+        if (results.size >= limit || q.length < 3) return results
+
+        // No strong suggestions for a typo: offer nearby dictionary entries as
+        // candidates instead of sending the misspelled text straight to a source.
+        val threshold = fuzzyThresholdForLength(q.length)
+        val matchedIds = strong.mapTo(HashSet()) { it.second.id }
+        val fuzzy = ArrayList<Pair<Int, AliasEntry>>()
+        entries.forEachIndexed { order, entry ->
+            if (entry.id in matchedIds) return@forEachIndexed
+            var best = Int.MAX_VALUE
+            for (key in entry.searchKeys) {
+                if (abs(key.length - q.length) > threshold) continue
+                val distance = editDistanceWithin(q, key, threshold)
+                if (distance < best) best = distance
+            }
+            if (best <= threshold) fuzzy.add((best * 1_000_000 + order) to entry)
+        }
+        fuzzy.sortBy { it.first }
+        for ((_, entry) in fuzzy) {
+            if (results.size >= limit) break
+            results.add(entry.toCandidate(fuzzy = true))
+        }
+        return results
+    }
+
+    /** Human label for the dictionary's `type` field. */
+    fun kindLabel(kind: String?): String = when (kind?.lowercase(Locale.ROOT)) {
+        "anime", "manga" -> "作品"
+        "character" -> "角色"
+        "tag" -> "标签"
+        "game" -> "游戏"
+        "author" -> "作者"
+        else -> "候选"
     }
 
     private fun splitWords(text: String): List<String> =
@@ -275,4 +333,44 @@ object SearchKeywordPlanner {
         val c = ch.code
         c in 0x3040..0x30FF || c in 0x3400..0x9FFF || c in 0xAC00..0xD7AF || c in 0xF900..0xFAFF
     }
+}
+
+internal fun fuzzyThresholdForLength(length: Int): Int = when {
+    length < 3 -> 0
+    length <= 4 -> 1
+    length <= 8 -> 2
+    else -> 3
+}
+
+/**
+ * Damerau-Levenshtein distance for short normalized keys, capped by [max]
+ * (a larger result means "too far"). Adjacent transpositions count as one
+ * edit so typos like `frierem` still find `frieren`.
+ */
+internal fun editDistanceWithin(a: String, b: String, max: Int): Int {
+    if (abs(a.length - b.length) > max) return max + 1
+    if (a == b) return 0
+    var prevPrev = IntArray(b.length + 1)
+    var prev = IntArray(b.length + 1) { it }
+    var curr = IntArray(b.length + 1)
+    for (i in 1..a.length) {
+        curr[0] = i
+        for (j in 1..b.length) {
+            val substitution = if (a[i - 1] == b[j - 1]) 0 else 1
+            var distance = minOf(
+                prev[j] + 1,
+                curr[j - 1] + 1,
+                prev[j - 1] + substitution,
+            )
+            if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) {
+                distance = minOf(distance, prevPrev[j - 2] + 1)
+            }
+            curr[j] = distance
+        }
+        val recycled = prevPrev
+        prevPrev = prev
+        prev = curr
+        curr = recycled
+    }
+    return prev[b.length]
 }

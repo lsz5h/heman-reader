@@ -64,6 +64,8 @@ data class UnifiedSearchUiState(
     val query: String = "",
     val recentSearches: List<String> = emptyList(),
     val searchedQuery: String? = null,
+    /** Primary keyword selected for each source, shown before a native handoff. */
+    val sourceQueries: Map<UnifiedSource, String> = emptyMap(),
     val bika: SourceSearchState = SourceSearchState(),
     val jm: SourceSearchState = SourceSearchState(),
     val pixiv: SourceSearchState = SourceSearchState(),
@@ -273,10 +275,12 @@ class UnifiedSearchViewModel @Inject constructor(
         val isNewQuery = state.searchedQuery != query
         val recentSearches = UnifiedRouting.addSearchQuery(query)
         activePlan = plan
+        val sourceQueries = UnifiedSource.entries.associateWith { source -> plan.primaryFor(source) }
         state = UnifiedSearchUiState(
             query = query,
             recentSearches = recentSearches,
             searchedQuery = query,
+            sourceQueries = sourceQueries,
             bika = SourceSearchState(loading = true),
             jm = SourceSearchState(loading = true),
             pixiv = SourceSearchState(loading = true),

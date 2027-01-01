@@ -275,15 +275,46 @@ internal fun UnifiedMangaReader(
         }
     }
 
-    // Immersive reading: any real drag hides the chrome, leaving only the
-    // small clock/battery capsule until the user taps to bring controls back.
-    val readerIsScrolling = if (mode.isWebtoon) {
-        listState.isScrollInProgress
-    } else {
-        pagerState.isScrollInProgress
-    }
-    LaunchedEffect(modeKey, readerIsScrolling) {
-        if (readerIsScrolling) showControls = false
+    // Immersive reading follows the reading direction: moving forward hides
+    // the chrome, while flipping back (or scrolling up in webtoon mode) brings
+    // the settings/exit bars back so the user never gets stuck without them.
+    LaunchedEffect(modeKey, total) {
+        if (total <= 0) return@LaunchedEffect
+        if (mode.isWebtoon) {
+            var previousIndex = listState.firstVisibleItemIndex
+            var previousOffset = listState.firstVisibleItemScrollOffset
+            snapshotFlow {
+                Triple(
+                    listState.firstVisibleItemIndex,
+                    listState.firstVisibleItemScrollOffset,
+                    listState.isScrollInProgress,
+                )
+            }.collect { (index, offset, scrolling) ->
+                if (scrolling) {
+                    when (readerScrollDirection(previousIndex, previousOffset, index, offset)) {
+                        1 -> showControls = false
+                        -1 -> showControls = true
+                    }
+                }
+                previousIndex = index
+                previousOffset = offset
+            }
+        } else {
+            snapshotFlow {
+                Triple(
+                    pagerState.targetPage,
+                    pagerState.settledPage,
+                    pagerState.isScrollInProgress,
+                )
+            }.collect { (target, settled, scrolling) ->
+                if (scrolling) {
+                    when {
+                        target < settled -> showControls = true
+                        target > settled -> showControls = false
+                    }
+                }
+            }
+        }
     }
 
     // Warm the current neighbourhood like Bika's native reader (prev/current/next).
@@ -344,6 +375,7 @@ internal fun UnifiedMangaReader(
             ).show()
             return
         }
+        if (delta < 0) showControls = true
         seekToPage(target)
     }
 
@@ -456,6 +488,7 @@ internal fun UnifiedMangaReader(
 
         if (total > 0 && !showControls) {
             UnifiedReaderStatusCapsule(
+                onClick = { showControls = true },
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .statusBarsPadding()
@@ -566,7 +599,10 @@ internal fun UnifiedMangaReader(
 }
 
 @Composable
-private fun UnifiedReaderStatusCapsule(modifier: Modifier = Modifier) {
+private fun UnifiedReaderStatusCapsule(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val info by produceState(initialValue = readReaderStatusInfo(context), context) {
         while (true) {
@@ -575,6 +611,7 @@ private fun UnifiedReaderStatusCapsule(modifier: Modifier = Modifier) {
         }
     }
     Surface(
+        onClick = onClick,
         modifier = modifier,
         shape = RoundedCornerShape(10.dp),
         color = Color(0x8C000000),
@@ -610,6 +647,22 @@ private fun readReaderStatusInfo(context: Context): ReaderStatusInfo {
     val battery = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
     val pct = battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
     return ReaderStatusInfo(time = time, batteryPct = pct)
+}
+
+/**
+ * Compares two samples of the webtoon list's leading edge. The index has
+ * priority; within one item the scroll offset grows while moving forward.
+ * Returns -1 when the user moved back, 1 when moving forward, 0 otherwise.
+ */
+internal fun readerScrollDirection(
+    previousIndex: Int,
+    previousOffset: Int,
+    index: Int,
+    offset: Int,
+): Int = when {
+    index < previousIndex || (index == previousIndex && offset < previousOffset) -> -1
+    index > previousIndex || (index == previousIndex && offset > previousOffset) -> 1
+    else -> 0
 }
 
 @Composable

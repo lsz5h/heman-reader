@@ -125,4 +125,48 @@ class SearchKeywordPlannerTest {
         val candidates = SearchKeywordPlanner.candidates("死神")
         assertTrue(candidates.any { it.display == "死神" || it.display.contains("死神") })
     }
+
+    @Test
+    fun aTypoProducesAFuzzyCandidateWithoutAutoSearchingIt() {
+        val candidates = SearchKeywordPlanner.candidates("frierem")
+        val match = candidates.firstOrNull { it.display == "葬送的芙莉莲" }
+        assertNotNull(match, "typo candidates=$candidates")
+        assertTrue(match.fuzzy)
+        assertEquals("frierem", SearchKeywordPlanner.plan("frierem").canonicalQuery)
+
+        val chosen = SearchKeywordPlanner.planById(match.id)
+        assertNotNull(chosen)
+        assertEquals("葬送的芙莉莲", chosen.canonicalQuery)
+        assertEquals("葬送のフリーレン", chosen.primaryFor(UnifiedSource.PIXIV))
+    }
+
+    @Test
+    fun curatedCharactersAuthorsAndTagsAreTypedAndUseSourceWords() {
+        val frieren = SearchKeywordPlanner.candidates("芙莉莲")
+            .firstOrNull { it.display == "芙莉莲" }
+        assertNotNull(frieren, "character candidates should include 芙莉莲")
+        assertEquals("character", frieren.kind)
+
+        assertTrue(
+            SearchKeywordPlanner.candidates("藤本").any {
+                it.display == "藤本树" && it.kind == "author"
+            },
+        )
+        val tag = SearchKeywordPlanner.candidates("白发")
+            .firstOrNull { it.display == "白发" }
+        assertNotNull(tag)
+        assertEquals("tag", tag.kind)
+        val tagPlan = SearchKeywordPlanner.planById(tag.id)
+        assertEquals("白发", tagPlan?.primaryFor(UnifiedSource.BIKA))
+        assertEquals("白髪", tagPlan?.primaryFor(UnifiedSource.PIXIV))
+        assertEquals("角色", SearchKeywordPlanner.kindLabel("character"))
+        assertEquals("标签", SearchKeywordPlanner.kindLabel("tag"))
+    }
+
+    @Test
+    fun adjacentTranspositionIsOneFuzzyEdit() {
+        assertEquals(1, editDistanceWithin("frierem", "frieren", 2))
+        assertEquals(1, editDistanceWithin("miku", "mkiu", 1))
+        assertEquals(2, editDistanceWithin("ab", "cd", 1))
+    }
 }

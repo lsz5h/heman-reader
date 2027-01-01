@@ -119,6 +119,122 @@ MANUAL = [
     },
 ]
 
+
+def _manual_seed(slug, kind, display, zh, ja=(), en=(), romaji=(), synonyms=(), bika=None, jm=None, pixiv=None):
+    """Small curated entry kept reproducible across full dictionary rebuilds."""
+    def values(value):
+        if value is None:
+            return []
+        if isinstance(value, str):
+            return [value]
+        return list(value)
+
+    zh_values = values(zh)
+    ja_values = values(ja)
+    en_values = values(en)
+    return {
+        "id": f"manual:{slug}",
+        "display": display,
+        "type": kind,
+        "titles": {
+            "zh": zh_values,
+            "ja": ja_values,
+            "en": en_values,
+            "romaji": values(romaji),
+        },
+        "synonyms": values(synonyms),
+        "queries": {
+            "bika": values(bika) or zh_values or [display],
+            "jm": values(jm) or zh_values or [display],
+            "pixiv": values(pixiv) or ja_values or en_values or zh_values or [display],
+        },
+    }
+
+
+# Characters and authors: keep the native-language name on Pixiv and the
+# Chinese name on Bika/JM. Queries cannot be perfect for every work, so the
+# source's own search page remains editable after the handoff.
+for slug, display, zh, ja, en in [
+    ("character-frieren", "芙莉莲", ["芙莉莲", "芙莉蓮"], ["フリーレン"], []),
+    ("character-fern", "菲伦", ["菲伦", "菲倫"], ["フェルン"], ["Fern"]),
+    ("character-himmel", "辛美尔", ["辛美尔", "辛美爾"], ["ヒンメル"], ["Himmel"]),
+    ("character-furina", "芙宁娜", ["芙宁娜", "芙寧娜"], ["フリーナ"], ["Furina"]),
+    ("character-raiden-shogun", "雷电将军", ["雷电将军", "雷電將軍"], ["雷電将軍"], ["Raiden Shogun"]),
+    ("character-nahida", "纳西妲", ["纳西妲", "納西妲"], ["ナヒーダ"], ["Nahida"]),
+    ("character-hutao", "胡桃", ["胡桃"], ["胡桃"], ["Hu Tao"]),
+    ("character-ganyu", "甘雨", ["甘雨"], ["甘雨"], ["Ganyu"]),
+    ("character-zhongli", "钟离", ["钟离", "鍾離"], ["鍾離"], ["Zhongli"]),
+    ("character-rem", "雷姆", ["雷姆"], ["レム"], ["Rem"]),
+    ("character-emilia", "艾米莉亚", ["艾米莉亚", "艾米莉亞"], ["エミリア"], ["Emilia"]),
+    ("character-asuna", "亚丝娜", ["亚丝娜", "亞絲娜"], ["アスナ"], ["Asuna"]),
+    ("character-kirito", "桐人", ["桐人"], ["キリト"], ["Kirito"]),
+    ("character-megumin", "惠惠", ["惠惠"], ["めぐみん"], ["Megumin"]),
+    ("character-rei", "绫波丽", ["绫波丽", "綾波麗"], ["綾波レイ"], ["Rei Ayanami"]),
+    ("character-asuka", "明日香", ["明日香"], ["アスカ"], ["Asuka"]),
+    ("character-gojo", "五条悟", ["五条悟", "五條悟"], ["五条悟"], ["Satoru Gojo"]),
+    ("character-itadori", "虎杖悠仁", ["虎杖悠仁"], ["虎杖悠仁"], ["Yuji Itadori"]),
+    ("character-tanjiro", "灶门炭治郎", ["灶门炭治郎", "竈門炭治郎"], ["竈門炭治郎"], ["Tanjiro Kamado"]),
+    ("character-nezuko", "灶门祢豆子", ["灶门祢豆子", "竈門禰豆子"], ["竈門禰豆子"], ["Nezuko Kamado"]),
+    ("character-anya", "阿尼亚", ["阿尼亚", "阿妮亞"], ["アーニャ"], ["Anya Forger"]),
+    ("character-makima", "玛奇玛", ["玛奇玛", "瑪奇瑪"], ["マキマ"], ["Makima"]),
+    ("character-power", "帕瓦", ["帕瓦"], ["パワー"], ["Power"]),
+]:
+    MANUAL.append(_manual_seed(slug, "character", display, zh, ja, en))
+
+for slug, display, zh, ja, en in [
+    ("author-fujimoto", "藤本树", ["藤本树", "藤本樹"], ["藤本タツキ"], ["Tatsuki Fujimoto"]),
+    ("author-isayama", "谏山创", ["谏山创", "諫山創"], ["諫山創"], ["Hajime Isayama"]),
+    ("author-oda", "尾田荣一郎", ["尾田荣一郎", "尾田榮一郎"], ["尾田栄一郎"], ["Eiichiro Oda"]),
+    ("author-kishimoto", "岸本齐史", ["岸本齐史", "岸本齊史"], ["岸本斉史"], ["Masashi Kishimoto"]),
+    ("author-kubo", "久保带人", ["久保带人", "久保帶人"], ["久保帯人"], ["Tite Kubo"]),
+    ("author-miyazaki", "宫崎骏", ["宫崎骏", "宮崎駿"], ["宮崎駿"], ["Hayao Miyazaki"]),
+    ("author-shinkai", "新海诚", ["新海诚", "新海誠"], ["新海誠"], ["Makoto Shinkai"]),
+]:
+    MANUAL.append(_manual_seed(slug, "author", display, zh, ja, en))
+
+# Attribute/tag seeds: Pixiv uses Japanese tags, Bika/JM use Chinese labels.
+# These are deliberately small and editable; source-specific tag tables can
+# grow here without touching the planner.
+for slug, display, zh, ja in [
+    ("tag-white-hair", "白发", ["白发", "白髮"], ["白髪"]),
+    ("tag-silver-hair", "银发", ["银发", "銀髮"], ["銀髪"]),
+    ("tag-twintails", "双马尾", ["双马尾", "雙馬尾"], ["ツインテール"]),
+    ("tag-ponytail", "马尾", ["马尾", "馬尾"], ["ポニーテール"]),
+    ("tag-maid", "女仆", ["女仆", "女僕"], ["メイド"]),
+    ("tag-cat-ears", "猫耳", ["猫耳", "貓耳"], ["猫耳"]),
+    ("tag-bunny-ears", "兔耳", ["兔耳"], ["うさぎ耳"]),
+    ("tag-kemonomimi", "兽耳", ["兽耳", "獸耳"], ["ケモ耳"]),
+    ("tag-glasses", "眼镜", ["眼镜", "眼鏡"], ["メガネ"]),
+    ("tag-swimsuit", "泳装", ["泳装", "泳裝"], ["水着"]),
+    ("tag-kimono", "和服", ["和服"], ["和服"]),
+    ("tag-uniform", "制服", ["制服"], ["制服"]),
+    ("tag-black-tights", "黑丝", ["黑丝", "黑絲"], ["黒タイツ"]),
+    ("tag-white-tights", "白丝", ["白丝", "白絲"], ["白タイツ"]),
+    ("tag-pure-love", "纯爱", ["纯爱", "純愛"], ["純愛"]),
+    ("tag-yuri", "百合", ["百合"], ["百合"]),
+    ("tag-bl", "耽美", ["耽美", "BL"], ["BL"]),
+    ("tag-isekai", "异世界", ["异世界", "異世界"], ["異世界"]),
+    ("tag-fantasy", "奇幻", ["奇幻"], ["ファンタジー"]),
+    ("tag-adventure", "冒险", ["冒险", "冒險"], ["冒険"]),
+    ("tag-slice-of-life", "日常", ["日常"], ["日常"]),
+    ("tag-comedy", "搞笑", ["搞笑"], ["コメディ"]),
+    ("tag-romance", "恋爱", ["恋爱", "戀愛"], ["恋愛"]),
+    ("tag-school", "校园", ["校园", "校園"], ["学園"]),
+    ("tag-action", "战斗", ["战斗", "戰鬥"], ["戦闘"]),
+    ("tag-mecha", "机甲", ["机甲", "機甲"], ["メカ"]),
+    ("tag-horror", "恐怖", ["恐怖"], ["ホラー"]),
+    ("tag-mystery", "悬疑", ["悬疑", "懸疑"], ["ミステリー"]),
+    ("tag-healing", "治愈", ["治愈", "治癒"], ["癒し"]),
+    ("tag-full-color", "全彩", ["全彩"], ["フルカラー"]),
+    ("tag-harem", "后宫", ["后宫", "後宮"], ["ハーレム"]),
+    ("tag-gender-bender", "性转", ["性转", "性轉"], ["性転換"]),
+    ("tag-large-breasts", "巨乳", ["巨乳"], ["巨乳"]),
+    ("tag-flat-chest", "贫乳", ["贫乳", "貧乳"], ["貧乳"]),
+    ("tag-tentacles", "触手", ["触手"], ["触手"]),
+]:
+    MANUAL.append(_manual_seed(slug, "tag", display, zh, ja))
+
+
 SUGGESTED = ["原神", "初音未来", "蔚蓝档案", "Fate/stay night", "葬送的芙莉莲", "同人"]
 
 KANA = re.compile(r"[\u3040-\u30ff]")

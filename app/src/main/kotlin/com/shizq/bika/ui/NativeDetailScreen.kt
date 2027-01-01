@@ -113,7 +113,7 @@ fun NativeDetailScreen(
                         meta = "共 ${d.totalPhotos} 页",
                         tags = d.tags,
                         description = d.description,
-                        coverUrl = null,
+                        coverUrl = item.coverUrl,
                         iconRes = R.drawable.ic_source_jm,
                         accent = DetailJmAccent,
                         actionLabel = if (resumePage > 1) "继续阅读 · 上次到第 $resumePage 页" else "原生漫画阅读 · 开始取页",
@@ -124,7 +124,11 @@ fun NativeDetailScreen(
                 is NativeDetailState.Pixiv -> {
                     val d = detail.detail
                     if (d.mediaKind != "漫画") {
-                        PixivIllustrationDetail(detail = d, onBack = onBack)
+                        PixivIllustrationDetail(
+                            detail = d,
+                            fallbackCoverUrl = item.coverUrl,
+                            onBack = onBack,
+                        )
                     } else {
                         val resumePage = UnifiedRouting.readerProgress("pixiv:${item.id}")
                         DetailContent(
@@ -135,6 +139,7 @@ fun NativeDetailScreen(
                             tags = d.tags,
                             description = d.description,
                             coverUrl = d.coverUrl,
+                            coverFallbackUrl = item.coverUrl,
                             iconRes = R.drawable.ic_source_pixiv,
                             accent = DetailPixivAccent,
                             actionLabel = if (resumePage > 1) {
@@ -168,6 +173,7 @@ fun NativeDetailScreen(
                         tags = (d.tags + d.categories).distinct(),
                         description = d.description,
                         coverUrl = d.coverUrl,
+                        coverFallbackUrl = item.coverUrl,
                         iconRes = R.drawable.ic_bika,
                         accent = DetailBikaAccent,
                         actionLabel = when {
@@ -225,9 +231,10 @@ fun NativeDetailScreen(
 @Composable
 private fun PixivIllustrationDetail(
     detail: PixivDetail,
+    fallbackCoverUrl: String?,
     onBack: () -> Unit,
 ) {
-    val pages = detail.pageUrls.ifEmpty { listOfNotNull(detail.coverUrl) }
+    val pages = detail.pageUrls.ifEmpty { listOfNotNull(detail.coverUrl ?: fallbackCoverUrl) }
     val pagerState = rememberPagerState(pageCount = { pages.size.coerceAtLeast(1) })
     val imageHeight = (LocalConfiguration.current.screenHeightDp * 0.56f)
         .coerceAtLeast(340f)
@@ -263,8 +270,12 @@ private fun PixivIllustrationDetail(
                             state = pagerState,
                             modifier = Modifier.fillMaxSize(),
                         ) { page ->
-                            AsyncImage(
-                                model = pages.getOrNull(page),
+                            val pageUrl = pages.getOrNull(page)
+                            ThumbnailFallbackImage(
+                                primaryUrl = pageUrl,
+                                fallbackUrl = pixivThumbnailUrl(pageUrl)
+                                    ?: detail.coverUrl
+                                    ?: fallbackCoverUrl,
                                 contentDescription = "第 ${page + 1} 页",
                                 modifier = Modifier.fillMaxSize().padding(4.dp),
                                 contentScale = ContentScale.Fit,
@@ -418,6 +429,7 @@ private fun DetailContent(
     tags: List<String>,
     description: String,
     coverUrl: String?,
+    coverFallbackUrl: String? = null,
     iconRes: Int,
     accent: ComposeColor,
     actionLabel: String,
@@ -474,14 +486,14 @@ private fun DetailContent(
                     contentDescription = null,
                     modifier = Modifier.size(92.dp).clip(RoundedCornerShape(6.dp)).background(accent.copy(alpha = 0.01f)),
                 )
-                if (!coverUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = coverUrl,
-                        contentDescription = title,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                    )
-                }
+                ThumbnailFallbackImage(
+                    primaryUrl = coverUrl,
+                    fallbackUrl = coverFallbackUrl,
+                    contentDescription = title,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                    fallbackContentScale = ContentScale.Crop,
+                )
             }
             Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
                 Surface(shape = RoundedCornerShape(8.dp), color = accent.copy(alpha = 0.15f)) {
