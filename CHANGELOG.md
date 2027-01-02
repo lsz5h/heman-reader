@@ -4,6 +4,45 @@
 
 This is an early source repository. Versions before `v0.4.2-alpha` were developed locally and are recorded here for context; the public source snapshot starts at `v0.5.0-alpha`.
 
+## v0.14.1-beta.1 — 2027-01-02 (work-code search, in-app feedback/diagnostics and update installer)
+
+**Release status**
+
+- Small follow-up beta: `versionCode` 87 → **88**, `SANYUANSE_VERSION` `v0.14.0-beta.1` → **`v0.14.1-beta.1`** (upstream `versionName` stays 1.11.28 for package/display continuity). Published as the latest GitHub release; the public download is the **clean** release build without JMComic3/Pixiv Viewer web bundles.
+- Adds three focused features: work-code search for JM/Pixiv/Bika, in-app feedback & support with copyable diagnostics, and in-app update download progress with system-installer handoff.
+
+**Work-code search**
+
+- New `WorkCodeSearch.kt` recognizes work codes before normal keyword planning: bare digits query JM and Pixiv with the same id; 24-character hex (including all-digit 24-char values) targets Bika; `jm:` / `pixiv:` / `bika:` prefixes, `jm123` / `JM 123` spellings and common 18comic/JM, Pixiv and Picacomic artwork URLs are accepted. Unknown URLs and ordinary words still use normal search.
+- `JmSearchClient.codeItem` uses the native album endpoint and resolves a temporary cover from the configured image host; `PixivSearchClient.codeItem` uses the native illustration-detail endpoint; Bika uses its authenticated `getComicDetails`. Results become the same native result cards and open the normal native detail/reader.
+- Bare numeric searches run JM and Pixiv concurrently. The view focuses the first source that returns a work; if both find the code, both tabs keep their counts and a notice says “这个数字代号在 JMComic3 和 Pixiv 都有结果，点上方来源切换查看。” Code-aware empty/error states hide the generic web-search fallback; search history and saved searches re-run the code chip.
+
+**Feedback & diagnostics**
+
+- `设置中心 → 应用与关于 → 反馈与支持` adds 问题反馈 / 功能建议 GitHub Issue-form entries (`bug_report.yml` / `feature_request.yml`) and 复制诊断信息.
+- `UnifiedDiagnostics` copies only app version, `versionCode`/`versionName`, build type, package id, device manufacturer/model, Android release/API, supported ABIs, locale and the selected public JM/Pixiv route hosts. It intentionally excludes accounts, tokens, cookies, history, downloads and content titles; the UI warns not to post sensitive data.
+
+**In-app update download & installer**
+
+- `UnifiedUpdate.kt` now reads the GitHub asset `digest` field and exposes `isTrustedUpdateAssetUrl` (only `https://github.com/lsz5h/sanyuanse/releases/...`). The update card keeps the anonymous semantic-version check and release-notes digest.
+- `UnifiedUpdateViewModel` downloads the selected ABI asset in-app to external app files: progress bar, percentage and downloaded/total bytes; it rejects non-2xx responses and untrusted URLs, checks the API-reported size and SHA-256 digest when GitHub supplies one, deletes partial files on failure, and starts only after the user taps “下载更新” (never silently).
+- When the download is verified, the button becomes “安装” and the system package installer is launched through the existing FileProvider (`ACTION_VIEW` + `application/vnd.android.package-archive`). Android 8+ unknown-apps permission is checked; when missing the app opens the per-app system setting and resumes the installer on return. Installation still requires the user's confirmation in the system installer. The development build is test-key signed, so installing a release-signed asset over it is expected to hit an Android signature mismatch; public builds signed with the release key upgrade normally.
+
+**Verification**
+
+- Targeted NAS JVM tests: `SearchKeywordPlannerTest` 20, `UnifiedUpdateVersionTest` 6 (including the new trusted-asset-URL case), `WorkCodeSearchTest` 8 — **34 passed, 0 failed**.
+- Development-build emulator smoke (existing data preserved, no uninstall): `pixiv:153980464` → chip “Pixiv 153980464”, Pixiv tab 1 result (“年越しそば”); `jm:1503569` → JM tab 1 result; bare `1503569` → JM 1 / Pixiv 1 with the both-sources notice; Settings → 应用与关于 → 反馈与支持 renders, tapping 复制诊断信息 shows “已复制诊断信息”.
+- Clean release build on the NAS via `scripts/release-run.sh HEAD v0.14.1-beta.1`: **BUILD SUCCESSFUL** (633 tasks; R8/minify full build took 3h34m55s under the memory-capped release scope; the earlier 70s repro was almost entirely cached). Signed with the existing release key: v2/v3 valid, certificate SHA-256 `c579329e37941b3c3d4139dc024b5e00104772c52671635471ae20b4ccb561c8`, `versionCode 88`, `versionName 1.11.28`; DEX contains `v0.14.1-beta.1`; each APK contains only `assets/web/README.md` with **0** JM/Pixiv web entries.
+- In-app update download/install E2E against the published release: recorded in the follow-up verification note once run. Authenticated Bika login/session recovery and physical-phone testing were not part of this pass; the clean APK was not installed over the data-bearing dev emulator.
+
+**Clean release artifacts** (release-key signed; certificate `c579329e…b561c8`)
+
+| Asset | ABI | Size | SHA-256 |
+|---|---|---:|---|
+| `sanyuanse-v0.14.1-beta.1-clean-arm64-v8a.apk` | arm64-v8a | 6,874,605 bytes | `abfde40788d1daf7030a438831d0260bcea76c98f8512c126380a28699764c95` |
+| `sanyuanse-v0.14.1-beta.1-clean-armeabi-v7a.apk` | armeabi-v7a | 6,874,609 bytes | `f684de63d0976d8ed7baf4148f155137de216206996a72e65ad1940081debde5` |
+| `sanyuanse-v0.14.1-beta.1-clean-x86_64.apk` | x86_64 | 6,874,599 bytes | `7f27f7394d527f415664dc03fb48d36391d49e25d2d98a6d4c8754c6265ab338` |
+
 ## v0.14.0-beta.1 — 2027-01-01 (unified discovery, source-scoped search, local library/storage and launch branding)
 
 **Release status**

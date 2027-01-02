@@ -1,6 +1,6 @@
 # Roadmap
 
-Status reflects the `v0.14.0-beta.1` source snapshot. Items are ordered by user value and dependency, not by promised dates.
+Status reflects the `v0.14.1-beta.1` source snapshot. Items are ordered by user value and dependency, not by promised dates.
 
 ## P0 — finish the “one app” foundation
 
@@ -27,6 +27,7 @@ Status reflects the `v0.14.0-beta.1` source snapshot. Items are ordered by user 
 - [x] **Segmented search loading (v0.11):** Bika / JMComic3 / Pixiv server pages append independently with auto-load near the grid end and a manual 「加载更多」 fallback; de-duplicated cards stay on screen on a later-page error.
 - [x] **Canonical search prompts + per-source language mapping (v0.11.2):** unified Chinese chips map to Bika/JM Chinese titles and Pixiv Japanese tags; unknown words pass through; history aliases normalize; pagination keeps the applied variant.
 - [x] **Source-scoped semantic filters, creator chips and empty-result recovery (local dev):** language chips (中文/汉化/chinese etc.) apply only to Bika/JM and match the translation-team field; detail-page authors and translation teams become structured `author`/`team` chips scoped to their source; semantic tag aliases (无码/无修正, 全彩, 长篇/短篇) keep localized dictionary queries; structured filters are verified locally even as the base chip; sources where no chip applies show a scoped-out state instead of querying; zero results list removable filters, filtered raw counts and retry; saved searches persist and upgrade these chips. Reader/loading source labels and the `chineseTeam` model mapping are unified as part of the same batch.
+- [x] **Work-code search (v0.14.1):** bare digits query JM and Pixiv in parallel; 24-character hex targets Bika; `jm:` / `pixiv:` / `bika:` prefixes, `jm123` / `JM 123` spellings and common 18comic/JM, Pixiv and Picacomic artwork URLs are parsed. Code searches use the native album/illust/comic-detail endpoints, auto-focus the first source with a result and show a both-sources notice when JM and Pixiv both find the code.
 - [x] **Scalable multilingual dictionary + type-ahead candidate chooser (v0.12.0+):** 867-entry curated base plus 2750-entry Danbooru-derived extension; input suggestions, ambiguity handling and `planById` candidate selection.
 - [x] **Tag actions, exclusions and saved searches (first version):** detail tag sheet (add/exclude/new search), excluded chips, undo snackbar, local saved searches with source query plans.
 - [ ] Dictionary online update channel + user-local alias editor/import; optional opt-in long-tail resolver (planned follow-ups).
@@ -37,6 +38,7 @@ Status reflects the `v0.14.0-beta.1` source snapshot. Items are ordered by user 
 
 - [ ] Real-device test matrix (Android 11 32-bit low-memory MP4-size devices, modern arm64 phones).
 - [ ] Instrumented/unit tests for SharedPreferences history/routing, JM page-descrambling, response parsing.
+- [x] **In-app feedback & diagnostics (v0.14.1):** Settings → 应用与关于 → 反馈与支持 links to GitHub Bug/Feature Issue forms and copies privacy-safe diagnostics (build, device, system, ABI, locale, selected public JM/Pixiv route hosts; no account, cookie, history, download or content data).
 - [ ] Crash reporting opt-in (privacy-preserving) and local debug log export.
 - [ ] TLS/cleartext review: current cleartext config exists for JM compatibility; narrow it when source API constraints allow.
 
@@ -44,7 +46,8 @@ Status reflects the `v0.14.0-beta.1` source snapshot. Items are ordered by user 
 
 - [x] **Final name and brand identity:** 三原色 / Sanyuanse (v0.6), pure-tricolor launcher/splash icon, repository rename and metadata (v0.9–v0.10).
 - [x] **Brand launch screen and UI copy cleanup (local dev):** new tricolor mark on home/launcher/system splash, neutral light/dark splash backgrounds, short Compose brand overlay, and removed repeated explanatory copy on Discover, source settings, routing, storage and reader settings.
-- [x] **Release signing outside Git, R8 release build and clean public previews on GitHub Releases (v0.9–v0.13 beta).**
+- [x] **Release signing outside Git, R8 release build and clean public previews on GitHub Releases (v0.9–v0.14.1 beta).**
+- [x] **In-app update download and system installer handoff (v0.14.1):** GitHub release asset download with progress/percentage/bytes, size and SHA-256 checks when the API supplies a digest, install-button switch and Android 8+ unknown-apps permission flow; publishing still stays manual and the system installer confirms every install.
 - [x] **README screenshots from the v0.10 clean-preview emulator run (2026-12-27).**
 - [ ] Short demo video/GIF for README.
 - [ ] Reproducible build notes; maybe an optional local-asset preparation helper for more users.
