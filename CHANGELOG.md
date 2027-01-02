@@ -4,6 +4,38 @@
 
 This is an early source repository. Versions before `v0.4.2-alpha` were developed locally and are recorded here for context; the public source snapshot starts at `v0.5.0-alpha`.
 
+## v0.14.2-beta.1 — 2027-01-02 (resume pending in-app update after permission restart)
+
+**Release status**
+
+- Patch beta: `versionCode` 88 → **89**, `SANYUANSE_VERSION` `v0.14.1-beta.1` → **`v0.14.2-beta.1`** (upstream `versionName` stays 1.11.28 for package/display continuity). Published as the latest GitHub release; the public download is the **clean** release build without JMComic3/Pixiv Viewer web bundles.
+- Fixes the first-time unknown-apps permission gap in v0.14.1's in-app updater and tunes the clean release build memory defaults (a full R8 build drops from 3h34m55s to **2m53s**).
+
+**In-app update permission restart**
+
+- New `UnifiedUpdatePending` persists the verified APK's tag, file path, total bytes, auto-install flag and awaiting-permission flag in SharedPreferences with synchronous commit.
+- `UnifiedUpdateViewModel` records the download before opening the system permission page and restores the downloaded/“安装” state on a fresh process.
+- `MainActivity.onResume` calls `UnifiedUpdatePending.resumePendingInstallIfAllowed()`: on Android 8+ the per-app “安装未知应用” permission change kills and restarts the app, so returning to the app now automatically opens the system installer once permission is granted. The auto flag is cleared when the installer starts, so cancelling and returning does not loop. The ViewModel no longer launches the installer from its resume callback; it only syncs the UI state from the persisted record.
+
+**Release build tuning**
+
+- Defaults in `scripts/release.sh` changed to `GRADLE_HEAP=4096m`, `MemoryHigh=6G`, `MemoryMax=7G`, `MemorySwapMax=1G` (previously 2560m / 4G / 6G / 512M). The larger R8 heap and scope avoid severe GC/reclaim thrash; a full clean release build (`633 tasks: 25 executed, 608 up-to-date`) now completes in **2m53s** (build step 174s, total including signing 176s), versus 3h34m55s for v0.14.1. The SYYS_* overrides remain available and the local script backup was updated.
+- Local artifacts are in `artifacts/v0.14.2-beta.1-unsigned` and `artifacts/v0.14.2-beta.1-clean-signed`.
+
+**Verification**
+
+- Targeted JVM tests: `SearchKeywordPlannerTest` 20, `UnifiedUpdateVersionTest` 6, `WorkCodeSearchTest` 8 — **34/34 passed**. Debug build compiled and installed.
+- First-time permission persistence E2E: `REQUEST_INSTALL_PACKAGES` was reset to default; a data-preserving dev build whose in-app version was temporarily spoofed to v0.14.0 detected the published v0.14.1 release. Tapping “下载更新” opened `ManageAppExternalSourcesActivity`; toggling Allow killed and restarted the process; pressing back then automatically opened `PackageInstallerActivity` within **0.7s**. Cancelling and waiting did not re-open it, and existing app data was untouched. The release-signed v0.14.1 asset was the download target; installing it over the test-signed build was not attempted in this pass (signature mismatch remains expected).
+- Clean release APK: v2/v3 valid, certificate SHA-256 `c579329e37941b3c3d4139dc024b5e00104772c52671635471ae20b4ccb561c8`, `versionCode 89`, `versionName 1.11.28`; DEX contains `v0.14.2-beta.1` and `unified_update_pending`; each APK contains only `assets/web/README.md` with **0** JM/Pixiv web entries.
+- Authenticated Bika login/session recovery and physical-phone testing were not part of this pass; the clean APK was not installed over the data-bearing dev emulator.
+
+**Clean release artifacts** (release-key signed; certificate `c579329e…b561c8`)
+
+| Asset | ABI | Size | SHA-256 |
+|---|---|---:|---|
+| `sanyuanse-v0.14.2-beta.1-clean-arm64-v8a.apk` | arm64-v8a | 6,874,605 bytes | `c00733f601f9281d2c33c54e1121671736c26c34a6dda5d18d3bcb412b125b4d` |
+| `sanyuanse-v0.14.2-beta.1-clean-armeabi-v7a.apk` | armeabi-v7a | 6,874,609 bytes | `38f7d7159eb7c32b11ddf5fce3fbb9ebd007d60928e7311678931cf91f217fcb` |
+| `sanyuanse-v0.14.2-beta.1-clean-x86_64.apk` | x86_64 | 6,874,599 bytes | `7105e1bfcc1781c2140db3e8ab2aef4a74ca1e9bff6a01cf91a35064e8b5c137` |
 ## v0.14.1-beta.1 — 2027-01-02 (work-code search, in-app feedback/diagnostics and update installer)
 
 **Release status**
@@ -33,7 +65,7 @@ This is an early source repository. Versions before `v0.4.2-alpha` were develope
 - Targeted NAS JVM tests: `SearchKeywordPlannerTest` 20, `UnifiedUpdateVersionTest` 6 (including the new trusted-asset-URL case), `WorkCodeSearchTest` 8 — **34 passed, 0 failed**.
 - Development-build emulator smoke (existing data preserved, no uninstall): `pixiv:153980464` → chip “Pixiv 153980464”, Pixiv tab 1 result (“年越しそば”); `jm:1503569` → JM tab 1 result; bare `1503569` → JM 1 / Pixiv 1 with the both-sources notice; Settings → 应用与关于 → 反馈与支持 renders, tapping 复制诊断信息 shows “已复制诊断信息”.
 - Clean release build on the NAS via `scripts/release-run.sh HEAD v0.14.1-beta.1`: **BUILD SUCCESSFUL** (633 tasks; R8/minify full build took 3h34m55s under the memory-capped release scope; the earlier 70s repro was almost entirely cached). Signed with the existing release key: v2/v3 valid, certificate SHA-256 `c579329e37941b3c3d4139dc024b5e00104772c52671635471ae20b4ccb561c8`, `versionCode 88`, `versionName 1.11.28`; DEX contains `v0.14.1-beta.1`; each APK contains only `assets/web/README.md` with **0** JM/Pixiv web entries.
-- In-app update E2E against the published `v0.14.1-beta.1` release: the data-preserving `v0.14.0-beta.1` debug build detected the x86_64 update; tapping “下载更新” showed the progress bar and button at **0% → 16% (1.05 / 6.56 MB) → 75% (4.92 / 6.56 MB)**; on completion the button switched to **安装** and the system PackageInstaller confirmation opened automatically. Because the installed build is test-key signed and the asset is release-key signed, tapping INSTALL correctly failed with `signatures do not match previously installed version` and left the installed app/data untouched. Known edge: on Android 8+, the first grant of the unknown-apps permission kills/restarts the app; pending download state is currently held only in the ViewModel, so the user taps “下载更新” once more after returning (permission is then granted and the next completion auto-launches the installer). Persisting pending install state is planned. Authenticated Bika login/session recovery and physical-phone testing were not part of this pass; the clean APK was not installed over the data-bearing dev emulator.
+- In-app update E2E against the published `v0.14.1-beta.1` release: the data-preserving `v0.14.0-beta.1` debug build detected the x86_64 update; tapping “下载更新” showed the progress bar and button at **0% → 16% (1.05 / 6.56 MB) → 75% (4.92 / 6.56 MB)**; on completion the button switched to **安装** and the system PackageInstaller confirmation opened automatically. Because the installed build is test-key signed and the asset is release-key signed, tapping INSTALL correctly failed with `signatures do not match previously installed version` and left the installed app/data untouched. Known edge: on Android 8+, the first grant of the unknown-apps permission kills/restarts the app; pending download state is currently held only in the ViewModel, so the user taps “下载更新” once more after returning (permission is then granted and the next completion auto-launches the installer). Persisting pending install state was implemented in v0.14.2. Authenticated Bika login/session recovery and physical-phone testing were not part of this pass; the clean APK was not installed over the data-bearing dev emulator.
 
 **Clean release artifacts** (release-key signed; certificate `c579329e…b561c8`)
 

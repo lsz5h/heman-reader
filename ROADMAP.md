@@ -1,6 +1,6 @@
 # Roadmap
 
-Status reflects the `v0.14.1-beta.1` source snapshot. Items are ordered by user value and dependency, not by promised dates.
+Status reflects the `v0.14.2-beta.1` source snapshot. Items are ordered by user value and dependency, not by promised dates.
 
 ## P0 — finish the “one app” foundation
 
@@ -40,14 +40,14 @@ Status reflects the `v0.14.1-beta.1` source snapshot. Items are ordered by user 
 - [ ] Instrumented/unit tests for SharedPreferences history/routing, JM page-descrambling, response parsing.
 - [x] **In-app feedback & diagnostics (v0.14.1):** Settings → 应用与关于 → 反馈与支持 links to GitHub Bug/Feature Issue forms and copies privacy-safe diagnostics (build, device, system, ABI, locale, selected public JM/Pixiv route hosts; no account, cookie, history, download or content data).
 - [ ] Crash reporting opt-in (privacy-preserving) and local debug log export.
-- [ ] Persist a downloaded in-app update across process death / the first-time “安装未知应用” permission restart, so it can auto-install without tapping “下载更新” again.
+- [x] **Persist a downloaded in-app update across process death (v0.14.2):** `UnifiedUpdatePending` stores the verified APK and pending flags; `MainActivity.onResume()` resumes the system installer after Android 8+ unknown-apps permission restart, and the update card restores the downloaded/“安装” state.
 - [ ] TLS/cleartext review: current cleartext config exists for JM compatibility; narrow it when source API constraints allow.
 
 ## P2 — release and community
 
 - [x] **Final name and brand identity:** 三原色 / Sanyuanse (v0.6), pure-tricolor launcher/splash icon, repository rename and metadata (v0.9–v0.10).
 - [x] **Brand launch screen and UI copy cleanup (local dev):** new tricolor mark on home/launcher/system splash, neutral light/dark splash backgrounds, short Compose brand overlay, and removed repeated explanatory copy on Discover, source settings, routing, storage and reader settings.
-- [x] **Release signing outside Git, R8 release build and clean public previews on GitHub Releases (v0.9–v0.14.1 beta).**
+- [x] **Release signing outside Git, R8 release build and clean public previews on GitHub Releases (v0.9–v0.14.2 beta).**
 - [x] **In-app update download and system installer handoff (v0.14.1):** GitHub release asset download with progress/percentage/bytes, size and SHA-256 checks when the API supplies a digest, install-button switch and Android 8+ unknown-apps permission flow; publishing still stays manual and the system installer confirms every install.
 - [x] **README screenshots from the v0.10 clean-preview emulator run (2026-12-27).**
 - [ ] Short demo video/GIF for README.
