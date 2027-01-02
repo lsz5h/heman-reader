@@ -40,6 +40,7 @@ Status reflects the `v0.14.1-beta.1` source snapshot. Items are ordered by user 
 - [ ] Instrumented/unit tests for SharedPreferences history/routing, JM page-descrambling, response parsing.
 - [x] **In-app feedback & diagnostics (v0.14.1):** Settings → 应用与关于 → 反馈与支持 links to GitHub Bug/Feature Issue forms and copies privacy-safe diagnostics (build, device, system, ABI, locale, selected public JM/Pixiv route hosts; no account, cookie, history, download or content data).
 - [ ] Crash reporting opt-in (privacy-preserving) and local debug log export.
+- [ ] Persist a downloaded in-app update across process death / the first-time “安装未知应用” permission restart, so it can auto-install without tapping “下载更新” again.
 - [ ] TLS/cleartext review: current cleartext config exists for JM compatibility; narrow it when source API constraints allow.
 
 ## P2 — release and community
