@@ -528,7 +528,7 @@ fun NativeSettingsCenter(
                         accent = Color(0xFFE9548A),
                     ) {
                         Text(
-                            "在分流中心内刷新候选、测速，并自动应用最低延迟的一对 API / 图片直连 IP。",
+                            "支持自动选线：按线路健康度选择 API / 图片直连 IP 对，坏线自动跳过并切换；也可在分流中心手动选择优先线路。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -559,7 +559,7 @@ fun NativeSettingsCenter(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    SettingsSection("调整线路", "手动选择后生效")
+                    SettingsSection("调整线路", "自动 / 手动优先")
                     SettingsActionCard(
                         title = "线路与分流中心",
                         subtitle = "哔咔 BIKA DNS · JMComic3 主机 · Pixiv HibiAPI 节点\n三个来源同一套卡片，测速、选择与状态都在一起",
@@ -570,7 +570,7 @@ fun NativeSettingsCenter(
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "测速仅作参考；哔咔可一键应用最低延迟，JM 与 Pixiv 手动点选后按来源生效。三个来源互不影响。",
+                        "三个来源默认自动选线（按健康度优先，坏线短暂跳过），也可手动选择优先线路；各来源互不影响。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1136,6 +1136,7 @@ fun NativeRoutingCenter(
     val jmClient = remember { JmSearchClient() }
     val pixivClient = remember { PixivSearchClient() }
     val pixivBases = remember { pixivClient.availableBases() }
+    val pixivAutoNode = PixivRouteHealth.lastSuccessBase()
     val scope = rememberCoroutineScope()
     var jmLatency by remember { mutableStateOf<Map<String, RouteLatencyUi>>(emptyMap()) }
     var pixivLatency by remember { mutableStateOf<Map<String, RouteLatencyUi>>(emptyMap()) }
@@ -1256,6 +1257,13 @@ fun NativeRoutingCenter(
                             )
                         }
                     }
+                    RouteChoice(
+                        title = "自动选择",
+                        subtitle = "按线路健康度自动选线，坏线短暂跳过",
+                        selected = bikaDnsState.autoMode,
+                        accent = bikaAccent,
+                        onClick = { bikaDnsViewModel.setAutoRoute(true) },
+                    )
                     Text(
                         "当前生效",
                         style = MaterialTheme.typography.labelMedium,
@@ -1270,6 +1278,17 @@ fun NativeRoutingCenter(
                         "图片  ${bikaDnsState.currentImageDnsSet.joinToString(", ").ifBlank { "默认系统解析" }}",
                         style = MaterialTheme.typography.bodySmall,
                     )
+                    if (bikaDnsState.autoMode) {
+                        Text(
+                            "当前自动线路  ${bikaDnsState.currentRouteLine.ifBlank { "自动" }}" +
+                                (bikaDnsState.currentRouteApiIp?.let { " · API $it" } ?: "") +
+                                (bikaDnsState.currentRouteImageIp?.let { " · 图片 $it" } ?: ""),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     if (bikaDnsState.lines.isEmpty() &&
                         !bikaDnsState.isFetching &&
                         !bikaDnsState.isTesting &&
@@ -1422,6 +1441,15 @@ fun NativeRoutingCenter(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (selectedPixiv == null) {
+                        Text(
+                            "最近成功节点  ${pixivAutoNode?.let { runCatching { Uri.parse(it).host }.getOrNull() ?: it } ?: "尚无，按节点顺序尝试"}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     if (pixivBases.isNotEmpty()) {
                         TextButton(onClick = { pixivCandidatesExpanded = !pixivCandidatesExpanded }) {
                             Text(
@@ -1433,7 +1461,7 @@ fun NativeRoutingCenter(
                     if (pixivCandidatesExpanded) {
                         RouteChoice(
                             title = "自动选择",
-                            subtitle = "按节点列表顺序尝试，直到返回可用结果",
+                            subtitle = "按健康度和最近延迟自动选线，坏线短暂跳过",
                             selected = selectedPixiv == null,
                             accent = pixivAccent,
                             onClick = {
@@ -1464,7 +1492,7 @@ fun NativeRoutingCenter(
             }
             Spacer(Modifier.height(12.dp))
             Text(
-                "测速结果仅供参考，各来源分别生效、互不影响。哔咔可一键应用最低延迟；JM 与 Pixiv 在测速后手动点选。",
+                "测速结果仅供参考，各来源分别生效、互不影响。JM、Pixiv 与哔咔均支持自动选线（按健康度优先，坏线短暂跳过），也可以手动选择优先线路。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1484,6 +1512,7 @@ fun AboutLegalScreen(onBack: () -> Unit) {
     val jmAccent = Color(0xFFFF8A3D)
     val pixivAccent = Color(0xFF0E9BF0)
     val aiAccent = Color(0xFF6D6AF0)
+    var showNotice by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         SettingsTopBar("关于与开源声明", onBack)
         Column(
@@ -1521,6 +1550,14 @@ fun AboutLegalScreen(onBack: () -> Unit) {
                 }
             }
 
+            SettingsSection("使用须知", "适龄 · 账号 · 人机协作 · 备份与第三方服务")
+            SettingsActionCard(
+                title = "使用须知与适龄提示",
+                subtitle = "首次打开已确认；可随时查看完整内容",
+                badge = "必读",
+                badgeColor = MaterialTheme.colorScheme.primary,
+                onClick = { showNotice = true },
+            )
             SettingsSection("基于什么制作", "站在开源项目的肩膀上")
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -1672,5 +1709,8 @@ fun AboutLegalScreen(onBack: () -> Unit) {
             )
             Spacer(Modifier.height(28.dp))
         }
+    }
+    if (showNotice) {
+        UnifiedNoticeDialog(onDismiss = { showNotice = false })
     }
 }

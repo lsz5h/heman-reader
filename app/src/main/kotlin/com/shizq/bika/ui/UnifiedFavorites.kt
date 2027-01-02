@@ -18,6 +18,9 @@ data class UnifiedFavoriteEntry(
     val category: String? = null,
     val mediaKind: String? = null,
     val addedAt: Long,
+    /** Last Bika snapshot seen by the home update feed, not a reading position. */
+    val lastKnownEpisodes: Int? = null,
+    val lastKnownUpdatedAt: String? = null,
 ) {
     val workKey: String get() = "${source.name}:$id"
 
@@ -48,6 +51,8 @@ internal fun encodeFavorites(entries: List<UnifiedFavoriteEntry>): String {
         putNullable("coverUrl", entry.coverUrl)
         putNullable("category", entry.category)
         putNullable("mediaKind", entry.mediaKind)
+        putNullable("lastKnownEpisodes", entry.lastKnownEpisodes)
+        putNullable("lastKnownUpdatedAt", entry.lastKnownUpdatedAt)
         array.put(obj)
     }
     return array.toString()
@@ -66,6 +71,11 @@ internal fun decodeFavorites(raw: String?): List<UnifiedFavoriteEntry> {
             fun nullableString(key: String): String? =
                 if (!obj.has(key) || obj.isNull(key)) null
                 else obj.optString(key).trim().takeIf { it.isNotEmpty() }
+            val lastKnownEpisodes = if (obj.has("lastKnownEpisodes") && !obj.isNull("lastKnownEpisodes")) {
+                obj.optInt("lastKnownEpisodes")
+            } else {
+                null
+            }
             result += UnifiedFavoriteEntry(
                 source = source,
                 id = id,
@@ -75,6 +85,8 @@ internal fun decodeFavorites(raw: String?): List<UnifiedFavoriteEntry> {
                 category = nullableString("category"),
                 mediaKind = nullableString("mediaKind"),
                 addedAt = obj.optLong("addedAt", 0L),
+                lastKnownEpisodes = lastKnownEpisodes,
+                lastKnownUpdatedAt = nullableString("lastKnownUpdatedAt"),
             )
         }
         result.sortedByDescending { it.addedAt }
@@ -150,6 +162,39 @@ object UnifiedFavorites {
     fun clear() {
         if (favorites.isEmpty()) return
         favorites = emptyList()
+        persist()
+    }
+
+    /**
+     * Stores the latest Bika chapter count/update timestamp for a favorite and
+     * returns how many chapters appeared since the previous check. The first
+     * check records a baseline and reports zero new chapters.
+     */
+    @Synchronized
+    fun recordBikaSnapshot(id: String, episodes: Int, updatedAt: String): Int {
+        val index = favorites.indexOfFirst { it.source == UnifiedSource.BIKA && it.id == id }
+        if (index < 0) return 0
+        val old = favorites[index]
+        val newChapters = old.lastKnownEpisodes?.let { previous ->
+            (episodes - previous).coerceAtLeast(0)
+        } ?: 0
+        if (old.lastKnownEpisodes == episodes && old.lastKnownUpdatedAt == updatedAt) {
+            return newChapters
+        }
+        val next = favorites.toMutableList()
+        next[index] = old.copy(
+            lastKnownEpisodes = episodes,
+            lastKnownUpdatedAt = updatedAt.takeIf { it.isNotBlank() },
+        )
+        favorites = next
+        persist()
+        return newChapters
+    }
+
+    /** Used by local backup restore; replaces the whole private list. */
+    @Synchronized
+    fun replaceAll(entries: List<UnifiedFavoriteEntry>) {
+        favorites = entries.take(500)
         persist()
     }
 

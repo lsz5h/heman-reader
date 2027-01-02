@@ -1,6 +1,6 @@
 package com.shizq.bika.ui
 
-import java.util.concurrent.ConcurrentHashMap
+import com.shizq.bika.core.network.route.RouteHealth
 
 /**
  * Process-wide health state for JM API hosts. The original app only remembers
@@ -11,15 +11,13 @@ internal object JmRouteHealth {
     private const val HOST_TTL_MS = 30 * 60 * 1000L
     private const val FAILURE_COOLDOWN_MS = 60 * 1000L
 
+    private val health = RouteHealth(defaultCooldownMs = FAILURE_COOLDOWN_MS)
+
     private val lock = Any()
     @Volatile
     private var hosts: List<String> = emptyList()
     @Volatile
     private var hostsFetchedAt: Long = 0L
-    private val failureUntilMs = ConcurrentHashMap<String, Long>()
-    private val averageMs = ConcurrentHashMap<String, Long>()
-    @Volatile
-    private var lastSuccess: String? = null
 
     fun cachedHosts(now: Long = System.currentTimeMillis()): List<String>? {
         val current = hosts
@@ -45,16 +43,17 @@ internal object JmRouteHealth {
     }
 
     fun recordSuccess(host: String, elapsedMs: Long) {
-        failureUntilMs.remove(host)
-        averageMs.compute(host) { _, old ->
-            val sample = elapsedMs.coerceAtLeast(1L)
-            if (old == null || old <= 0L) sample else (old * 2 + sample) / 3
-        }
-        lastSuccess = host
+        health.recordSuccess(host, elapsedMs)
+        UnifiedRouting.setJmLastGoodHost(host)
+    }
+
+    /** Re-seeds the in-memory ranking after process start. */
+    fun restoreLastSuccess(host: String?) {
+        if (!host.isNullOrBlank()) health.recordSuccess(host, 1L)
     }
 
     fun recordFailure(host: String, now: Long = System.currentTimeMillis()) {
-        failureUntilMs[host] = now + FAILURE_COOLDOWN_MS
+        health.recordFailure(host, now, FAILURE_COOLDOWN_MS)
     }
 
     /**
@@ -62,18 +61,6 @@ internal object JmRouteHealth {
      * Cooling hosts stay in the list (so an outage never makes the app
      * permanently unable to try them) but are only used after healthy ones.
      */
-    fun ordered(candidates: List<String>, now: Long = System.currentTimeMillis()): List<String> {
-        failureUntilMs.entries.removeIf { it.value <= now }
-        val ranked = candidates.distinct().withIndex().sortedWith(
-            compareBy<IndexedValue<String>> { isCooling(it.value, now) }
-                .thenBy { if (isCooling(it.value, now)) failureUntilMs[it.value] ?: Long.MAX_VALUE else 0L }
-                .thenBy { if (it.value == lastSuccess) 0 else 1 }
-                .thenBy { averageMs[it.value] ?: Long.MAX_VALUE }
-                .thenBy { it.index },
-        )
-        return ranked.map { it.value }
-    }
-
-    private fun isCooling(host: String, now: Long): Boolean =
-        (failureUntilMs[host] ?: 0L) > now
+    fun ordered(candidates: List<String>, now: Long = System.currentTimeMillis()): List<String> =
+        health.ordered(candidates, now)
 }

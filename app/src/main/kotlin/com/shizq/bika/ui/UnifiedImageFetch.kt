@@ -23,8 +23,10 @@ internal object UnifiedImageFetch {
         var lastError: IOException? = null
         for (candidate in candidates) {
             try {
+                val started = System.nanoTime()
                 val bytes = fetchOnce(candidate, referer)
-                BikaImageHosts.remember(candidate.host)
+                val elapsed = ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L)
+                BikaImageHosts.remember(candidate.host, elapsed)
                 return bytes
             } catch (e: PermanentImageException) {
                 throw IOException(e.message ?: "图片请求失败", e)
@@ -43,7 +45,7 @@ internal object UnifiedImageFetch {
             val best = BikaImageHosts.bestHost()
             if (!best.isNullOrBlank() && best != host) add(best)
             add(host)
-            addAll(BikaImageHosts.managedHosts)
+            addAll(BikaImageHosts.orderedManagedHosts())
         }.distinct()
         return orderedHosts.map { hostName -> url.newBuilder().host(hostName).build() }
     }

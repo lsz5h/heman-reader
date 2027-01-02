@@ -13,12 +13,14 @@ import com.shizq.bika.core.network.BuildConfig
 import com.shizq.bika.core.network.auth.SessionExpiryReason
 import com.shizq.bika.core.network.auth.SessionManager
 import com.shizq.bika.core.network.auth.sessionExpiryPlugin
+import com.shizq.bika.core.network.dns.BikaRouteManager
 import com.shizq.bika.core.network.dns.appChannelHeaderFor
 import com.shizq.bika.core.network.plugin.ApiEnvelopePlugin
 import com.shizq.bika.core.network.plugin.DirectDns
 import com.shizq.bika.core.network.plugin.DomainFallbackInterceptor
 import com.shizq.bika.core.network.plugin.ImageDownloadCoordinator
 import com.shizq.bika.core.network.plugin.bikaAuth
+import com.shizq.bika.core.network.route.BikaRouteInterceptor
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -65,6 +67,7 @@ internal object NetworkModule {
         userCredentialsDataSource: UserCredentialsDataSource,
         userPreferencesDataSource: UserPreferencesDataSource,
         sessionManager: SessionManager,
+        bikaRouteManager: BikaRouteManager,
     ): HttpClient = HttpClient(OkHttp) {
         engine {
             preconfigured = okHttpClient
@@ -104,7 +107,8 @@ internal object NetworkModule {
         }
         bikaAuth {
             channel {
-                val activeLine = userPreferencesDataSource.userData.first().network.dns.activeLine
+                val activeLine = bikaRouteManager.activeLineOverride()
+                    ?: userPreferencesDataSource.userData.first().network.dns.activeLine
                 appChannelHeaderFor(activeLine)
             }
             token {
@@ -128,11 +132,15 @@ internal object NetworkModule {
     fun okHttpCallFactory(
         connectionPool: ConnectionPool,
         directDns: DirectDns,
+        bikaRouteManager: BikaRouteManager,
     ): OkHttpClient = trace("OkHttpClient") {
-        OkHttpClient.Builder()
+        val client = OkHttpClient.Builder()
             .connectionPool(connectionPool)
             .dns(directDns)
+            .addInterceptor(BikaRouteInterceptor(bikaRouteManager))
             .build()
+        bikaRouteManager.registerConnectionReset { client.connectionPool.evictAll() }
+        client
     }
 
     /**
@@ -147,11 +155,14 @@ internal object NetworkModule {
     @ImageClient
     fun imageOkHttpClient(
         directDns: DirectDns,
+        bikaRouteManager: BikaRouteManager,
     ): OkHttpClient = trace("ImageOkHttpClient") {
-        OkHttpClient.Builder()
+        val client = OkHttpClient.Builder()
             .connectionPool(ConnectionPool(20, 5, TimeUnit.MINUTES))
             .dns(directDns)
             .build()
+        bikaRouteManager.registerConnectionReset { client.connectionPool.evictAll() }
+        client
     }
 
     @Provides

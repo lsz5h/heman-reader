@@ -1,5 +1,6 @@
 package com.shizq.bika.ui
 
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -10,6 +11,7 @@ import com.shizq.bika.core.datastore.UserPreferencesDataSource
 import com.shizq.bika.core.model.ComicSummary
 import com.shizq.bika.core.network.BikaDataSource
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import jakarta.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
@@ -35,6 +37,18 @@ data class UnifiedHomeUiState(
     val sections: List<UnifiedHomeSection> = emptyList(),
     val error: String? = null,
     val notice: String? = null,
+    val favoriteUpdates: List<UnifiedFavoriteUpdate> = emptyList(),
+    val favoriteUpdatesLoading: Boolean = false,
+    val favoriteUpdatesError: String? = null,
+)
+
+/** One Bika favorite checked against the latest chapter count. */
+data class UnifiedFavoriteUpdate(
+    val favorite: UnifiedFavoriteEntry,
+    val chapters: Int,
+    val newChapters: Int,
+    val updatedAt: String?,
+    val error: String? = null,
 )
 
 /** Bound one slow source so pull-to-refresh cannot hang behind a 30s request. */
@@ -107,6 +121,7 @@ internal fun buildHomeHero(
  */
 @HiltViewModel
 class UnifiedHomeViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val bika: BikaDataSource,
     private val userPreferences: UserPreferencesDataSource,
     private val userCredentials: UserCredentialsDataSource,
@@ -115,6 +130,7 @@ class UnifiedHomeViewModel @Inject constructor(
         private set
 
     private var loadJob: Job? = null
+    private var favoriteUpdatesJob: Job? = null
     private var loadedWithBikaLogin: Boolean? = null
     private val jmClient = JmSearchClient()
     private val pixivClient = PixivSearchClient()
@@ -139,6 +155,79 @@ class UnifiedHomeViewModel @Inject constructor(
     fun refresh() {
         if (loadJob?.isActive == true) return
         loadInternal(force = true, refreshing = true, preserveExistingOnFailure = true)
+    }
+
+    /**
+     * Checks the most recent Bika favorites for new chapters. The public home
+     * feed does not wait on this: it runs separately and keeps its last
+     * results if a particular check fails.
+     */
+    fun loadFavoriteUpdates() {
+        if (favoriteUpdatesJob?.isActive == true) return
+        val favorites = UnifiedFavorites.favorites
+            .filter { it.source == UnifiedSource.BIKA }
+            .take(12)
+        if (favorites.isEmpty()) {
+            state = state.copy(
+                favoriteUpdates = emptyList(),
+                favoriteUpdatesLoading = false,
+                favoriteUpdatesError = null,
+            )
+            return
+        }
+        favoriteUpdatesJob = viewModelScope.launch {
+            state = state.copy(favoriteUpdatesLoading = true, favoriteUpdatesError = null)
+            var failed = 0
+            val updates = favorites.chunked(4).flatMap { group ->
+                coroutineScope {
+                    group.map { favorite ->
+                        async {
+                            loadFavoriteUpdate(favorite).also { if (it.error != null) failed += 1 }
+                        }
+                    }.map { it.await() }
+                }
+            }
+            state = state.copy(
+                favoriteUpdates = updates.sortedWith(
+                    compareByDescending<UnifiedFavoriteUpdate> { it.newChapters > 0 }
+                        .thenByDescending { it.updatedAt.orEmpty() }
+                        .thenByDescending { it.favorite.addedAt },
+                ),
+                favoriteUpdatesLoading = false,
+                favoriteUpdatesError = if (failed == updates.size) "收藏更新检查失败" else null,
+            )
+        }
+    }
+
+    private suspend fun loadFavoriteUpdate(favorite: UnifiedFavoriteEntry): UnifiedFavoriteUpdate {
+        val data = loadHomeSource(6_000L) { bika.getComicDetails(favorite.id) }
+            ?: return UnifiedFavoriteUpdate(
+                favorite = favorite,
+                chapters = favorite.lastKnownEpisodes ?: 0,
+                newChapters = 0,
+                updatedAt = favorite.lastKnownUpdatedAt,
+                error = "检查失败",
+            )
+        val comic = data.comic
+        val chapters = comic.epsCount.coerceAtLeast(0)
+        val updatedAt = comic.updatedAt
+        val newChapters = UnifiedFavorites.recordBikaSnapshot(favorite.id, chapters, updatedAt)
+        val refreshed = favorite.copy(
+            title = comic.title.ifBlank { favorite.title },
+            author = comic.author.ifBlank { favorite.author },
+            coverUrl = comic.thumb.originalImageUrl
+                .takeIf { it.isNotBlank() && !it.endsWith("static/") }
+                ?: favorite.coverUrl,
+            lastKnownEpisodes = chapters,
+            lastKnownUpdatedAt = updatedAt.takeIf { it.isNotBlank() },
+        )
+        return UnifiedFavoriteUpdate(
+            favorite = refreshed,
+            chapters = chapters,
+            newChapters = newChapters,
+            updatedAt = updatedAt,
+            error = null,
+        )
     }
 
     private fun loadInternal(
@@ -187,15 +276,17 @@ class UnifiedHomeViewModel @Inject constructor(
                 )
                 val hero = buildHomeHero(sections)
                 val failedNames = incoming.filterValues { it == null }.keys.map { sourceLabel(it) }
-                val notice = if (preserveExistingOnFailure && failedNames.isNotEmpty()) {
-                    val prefix = failedNames.joinToString("、")
-                    if (sections.isNotEmpty()) {
-                        "${prefix}刷新失败或超时，已保留原有内容"
-                    } else {
-                        "${prefix}刷新失败或超时"
-                    }
-                } else {
-                    null
+                val offline = !UnifiedConnectivity.isOnline(context)
+                val notice = when {
+                    preserveExistingOnFailure && failedNames.isNotEmpty() && sections.isNotEmpty() ->
+                        if (offline) {
+                            UnifiedConnectivity.OFFLINE_KEEP_MESSAGE
+                        } else {
+                            "${failedNames.joinToString("、")}刷新失败或超时，已保留原有内容"
+                        }
+                    preserveExistingOnFailure && failedNames.isNotEmpty() && !offline ->
+                        "${failedNames.joinToString("、")}刷新失败或超时"
+                    else -> null
                 }
                 loadedWithBikaLogin = !bikaToken.isNullOrBlank()
                 state = state.copy(
@@ -204,19 +295,28 @@ class UnifiedHomeViewModel @Inject constructor(
                     loaded = true,
                     hero = hero,
                     sections = sections,
-                    error = if (sections.isEmpty()) "推荐内容暂时没有加载出来" else null,
+                    error = if (sections.isEmpty()) {
+                        if (offline) UnifiedConnectivity.OFFLINE_MESSAGE else "推荐内容暂时没有加载出来"
+                    } else {
+                        null
+                    },
                     notice = notice,
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
+                val offline = !UnifiedConnectivity.isOnline(context)
                 state = state.copy(
                     loaded = true,
-                    error = if (state.sections.isEmpty()) "推荐内容暂时没有加载出来" else state.error,
-                    notice = if (state.sections.isNotEmpty() && preserveExistingOnFailure) {
-                        "刷新失败，已保留原有内容"
+                    error = if (state.sections.isEmpty()) {
+                        if (offline) UnifiedConnectivity.OFFLINE_MESSAGE else "推荐内容暂时没有加载出来"
                     } else {
-                        null
+                        state.error
+                    },
+                    notice = when {
+                        offline && state.sections.isNotEmpty() -> UnifiedConnectivity.OFFLINE_KEEP_MESSAGE
+                        state.sections.isNotEmpty() && preserveExistingOnFailure -> "刷新失败，已保留原有内容"
+                        else -> null
                     },
                 )
             } finally {

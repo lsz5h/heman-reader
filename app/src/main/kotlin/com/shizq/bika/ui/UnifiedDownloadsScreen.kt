@@ -162,7 +162,8 @@ private fun DownloadRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (task.status == UnifiedDownloadStatus.PENDING ||
-                    task.status == UnifiedDownloadStatus.DOWNLOADING
+                    task.status == UnifiedDownloadStatus.DOWNLOADING ||
+                    task.status == UnifiedDownloadStatus.PAUSED
                 ) {
                     Spacer(Modifier.height(5.dp))
                     LinearProgressIndicator(
@@ -187,8 +188,35 @@ private fun DownloadRow(
                                 contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
                             ) { Text("重试") }
                         }
-                        UnifiedDownloadStatus.PENDING,
+                        UnifiedDownloadStatus.PAUSED -> {
+                            TextButton(
+                                onClick = { UnifiedDownloads.retry(task.key) },
+                                contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
+                            ) { Text("继续") }
+                            TextButton(
+                                onClick = { UnifiedDownloads.cancel(task.key) },
+                                contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
+                            ) { Text("取消") }
+                        }
+                        UnifiedDownloadStatus.PENDING -> {
+                            TextButton(
+                                onClick = { UnifiedDownloads.prioritize(task.key) },
+                                contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
+                            ) { Text("优先") }
+                            TextButton(
+                                onClick = { UnifiedDownloads.pause(task.key) },
+                                contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
+                            ) { Text("暂停") }
+                            TextButton(
+                                onClick = { UnifiedDownloads.cancel(task.key) },
+                                contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
+                            ) { Text("取消") }
+                        }
                         UnifiedDownloadStatus.DOWNLOADING -> {
+                            TextButton(
+                                onClick = { UnifiedDownloads.pause(task.key) },
+                                contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
+                            ) { Text("暂停") }
                             TextButton(
                                 onClick = { UnifiedDownloads.cancel(task.key) },
                                 contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
@@ -212,6 +240,7 @@ private fun DownloadRow(
 private fun downloadStatusText(task: UnifiedDownloadTask): String = when (task.status) {
     UnifiedDownloadStatus.PENDING -> "等待下载"
     UnifiedDownloadStatus.DOWNLOADING -> "下载中 ${task.downloadedPages} / ${task.pages.size}"
+    UnifiedDownloadStatus.PAUSED -> "已暂停 · ${task.downloadedPages} / ${task.pages.size}"
     UnifiedDownloadStatus.COMPLETED -> "已完成 · ${task.pages.size} 页"
     UnifiedDownloadStatus.FAILED -> "下载失败：${task.error ?: "未知原因"}"
 }

@@ -146,6 +146,7 @@ fun UnifiedRoot(
     val webViews = remember { mutableMapOf<String, WebView>() }
     var pendingJmSettings by remember { mutableStateOf(false) }
     var jmPageReady by remember { mutableStateOf(false) }
+    var pixivNodeSyncedFor by remember { mutableStateOf<String?>(null) }
     val bikaTopRoute = appState.navigator.contentBackStack.lastOrNull()
     LaunchedEffect(bikaTopRoute) {
         val action = (bikaTopRoute as? ConnectedRoute.FeedRoute)?.action
@@ -232,7 +233,27 @@ fun UnifiedRoot(
             startUrl = "https://localhost/index.html",
             sourceName = "Pixiv",
             backgroundColor = Color.WHITE,
-            onPageFinished = { applyWebSourceAppearance(it, "pixiv") },
+            onPageFinished = { webView ->
+                applyWebSourceAppearance(webView, "pixiv")
+                // In automatic mode keep the bundled viewer on the node the
+                // native client has actually reached successfully. The marker
+                // prevents a reload loop when the page finishes again.
+                val good = PixivRouteHealth.lastSuccessBase()
+                if (UnifiedRouting.selectedPixivBase == null && good != null) {
+                    if (pixivNodeSyncedFor != good) {
+                        pixivNodeSyncedFor = good
+                        webView.evaluateJavascript(
+                            "(function(){try{var current=localStorage.getItem('HIBIAPI_BASE');" +
+                                "if(current!=='${good.replace("'", "")}'){" +
+                                "localStorage.setItem('HIBIAPI_BASE','${good.replace("'", "")}');" +
+                                "location.reload();}}catch(e){}})()",
+                            null,
+                        )
+                    }
+                } else {
+                    pixivNodeSyncedFor = null
+                }
+            },
             onUrlChanged = { url ->
                 pixivSearchQueryFromUrl(url)?.let { UnifiedSearchBridge.remember(it, "Pixiv Viewer") }
             },

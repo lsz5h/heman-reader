@@ -125,7 +125,7 @@ class DomainFallbackInterceptor(
                 val throwable = earlyResult.throwable
                 if (throwable is coil3.network.HttpException && throwable.response.code == 404) {
                     val currentOptimal = optimalFallbackHost
-                    val candidateHosts = BikaImageHosts.managedHosts
+                    val candidateHosts = BikaImageHosts.orderedManagedHosts()
                         .filter { it != failedHost }
                         .sortedByDescending { it == currentOptimal }
 
@@ -166,7 +166,7 @@ class DomainFallbackInterceptor(
         failedHost: String,
         sequential: Boolean,
     ): ImageResult? {
-        val fallbackHosts = BikaImageHosts.managedHosts.filter { it != failedHost }
+        val fallbackHosts = BikaImageHosts.orderedManagedHosts().filter { it != failedHost }
         if (fallbackHosts.isEmpty()) return null
 
         // 策略 1: Fast Path (快速通道)

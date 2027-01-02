@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -44,6 +45,9 @@ import com.shizq.bika.ui.UnifiedRoot
 import com.shizq.bika.ui.UnifiedCachePolicy
 import com.shizq.bika.ui.UnifiedUpdateMonitor
 import com.shizq.bika.ui.UnifiedUpdatePending
+import com.shizq.bika.ui.UnifiedReaderVolumeKeys
+import com.shizq.bika.ui.UnifiedNotice
+import com.shizq.bika.ui.UnifiedNoticeScreen
 import com.shizq.bika.ui.rememberAppState
 import com.shizq.bika.util.isSystemInDarkTheme
 import dagger.Lazy
@@ -181,12 +185,24 @@ class MainActivity : ComponentActivity() {
                     val state = uiState
                     val loaded = state is Success
                     var launchOverlayVisible by rememberSaveable { mutableStateOf(true) }
+                    var noticeAccepted by rememberSaveable {
+                        mutableStateOf(UnifiedNotice.hasAccepted(this@MainActivity))
+                    }
                     LaunchedEffect(loaded) {
                         if (loaded) {
                             delay(380)
                             launchOverlayVisible = false
                         }
                     }
+                    if (!noticeAccepted) {
+                        UnifiedNoticeScreen(
+                            onAccept = {
+                                UnifiedNotice.accept(this@MainActivity)
+                                noticeAccepted = true
+                            },
+                            onExit = { finish() },
+                        )
+                    } else {
                     Box(modifier = Modifier.fillMaxSize()) {
                         if (state is Success) {
                             val appState = rememberAppState(messageSource)
@@ -210,6 +226,7 @@ class MainActivity : ComponentActivity() {
                             SanyuanseLaunchScreen()
                         }
                     }
+                    }
                 }
             }
         }
@@ -221,6 +238,11 @@ class MainActivity : ComponentActivity() {
         // The unknown-apps permission toggle can kill/restart this process;
         // resume a verified pending update once the permission is available.
         UnifiedUpdatePending.resumePendingInstallIfAllowed(applicationContext)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (UnifiedReaderVolumeKeys.onKeyEvent(event)) return true
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onStart() {

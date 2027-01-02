@@ -3,6 +3,7 @@ package com.shizq.bika.core.network.plugin
 import com.shizq.bika.core.coroutine.ApplicationScope
 import com.shizq.bika.core.datastore.UserPreferencesDataSource
 import com.shizq.bika.core.network.BikaEndpoints
+import com.shizq.bika.core.network.dns.BikaRouteManager
 import io.github.oshai.kotlinlogging.KotlinLogging
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
@@ -22,6 +23,7 @@ private val logger = KotlinLogging.logger("DirectDns")
 @Singleton
 class DirectDns @Inject constructor(
     private val userPreferencesDataSource: UserPreferencesDataSource,
+    private val routeManager: BikaRouteManager,
     @ApplicationScope private val scope: CoroutineScope,
 ) : Dns {
     private val apiIpsRef = AtomicReference<List<InetAddress>>(emptyList())
@@ -60,12 +62,18 @@ class DirectDns @Inject constructor(
 
     override fun lookup(hostname: String): List<InetAddress> {
         if (isApiHost(hostname)) {
+            routeManager.activeApiIps()?.takeIf { it.isNotEmpty() }?.let { ips ->
+                return toAddresses(ips)
+            }
             val currentApiIps = apiIpsRef.load()
             if (currentApiIps.isNotEmpty()) {
                 logger.debug { "Returning API IP list for hostname: $hostname" }
                 return currentApiIps
             }
         } else if (isImageHost(hostname)) {
+            routeManager.activeImageIps()?.takeIf { it.isNotEmpty() }?.let { ips ->
+                return toAddresses(ips)
+            }
             val currentImageIps = imageIpsRef.load()
             if (currentImageIps.isNotEmpty()) {
                 logger.debug { "Returning Image IP list for hostname: $hostname" }
@@ -75,6 +83,15 @@ class DirectDns @Inject constructor(
 
         logger.debug { "No direct IP matched or empty IP list. Falling back to system DNS for: $hostname" }
         return Dns.SYSTEM.lookup(hostname)
+    }
+
+    private fun toAddresses(ips: List<String>): List<InetAddress> = ips.mapNotNull { ip ->
+        try {
+            InetAddress.getByName(ip)
+        } catch (e: UnknownHostException) {
+            logger.warn(e) { "Invalid direct route IP string: $ip" }
+            null
+        }
     }
 
     private fun isApiHost(hostname: String): Boolean = hostname.matchesHost(BikaEndpoints.API_HOST)

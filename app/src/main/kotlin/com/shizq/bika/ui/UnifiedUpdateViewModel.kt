@@ -127,7 +127,11 @@ class UnifiedUpdateViewModel @Inject constructor(
                 state = state.copy(
                     downloading = false,
                     downloadedFile = null,
-                    error = e.message?.takeIf { it.isNotBlank() }?.take(180) ?: "下载更新包失败，请重试。",
+                    error = networkErrorMessage(
+                        online = UnifiedConnectivity.isOnline(context),
+                        raw = e.message,
+                        fallback = "下载更新包失败，请重试。",
+                    ),
                 )
             }
         }

@@ -1,5 +1,8 @@
 package com.shizq.bika.ui
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,11 +30,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -135,6 +140,7 @@ private fun DownloadTask.storageProgress(): String = when (status) {
 private fun UnifiedDownloadTask.storageStatus(): String = when (status) {
     UnifiedDownloadStatus.PENDING -> "等待中"
     UnifiedDownloadStatus.DOWNLOADING -> "下载中"
+    UnifiedDownloadStatus.PAUSED -> "已暂停"
     UnifiedDownloadStatus.COMPLETED -> "已完成"
     UnifiedDownloadStatus.FAILED -> "下载失败"
 }
@@ -353,8 +359,54 @@ fun UnifiedStorageScreen(
     viewModel: UnifiedStorageViewModel = hiltViewModel(),
 ) {
     val state = viewModel.state
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var confirmation by remember { mutableStateOf<StorageConfirmation?>(null) }
+    var pendingImport by remember { mutableStateOf<UnifiedBackup.Plan?>(null) }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val result = runCatching {
+                    withContext(Dispatchers.IO) {
+                        val json = UnifiedBackup.export()
+                        context.contentResolver.openOutputStream(uri)?.use { stream ->
+                            stream.write(json.toByteArray(Charsets.UTF_8))
+                        } ?: error("无法打开写入目标")
+                    }
+                }
+                Toast.makeText(
+                    context,
+                    if (result.isSuccess) "备份已导出" else "导出失败：${result.exceptionOrNull()?.message ?: "未知错误"}",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+    }
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val result = runCatching {
+                    withContext(Dispatchers.IO) {
+                        val text = context.contentResolver.openInputStream(uri)
+                            ?.bufferedReader(Charsets.UTF_8)
+                            ?.use { it.readText() }
+                            ?: error("无法读取备份文件")
+                        UnifiedBackup.parse(text)
+                    }
+                }
+                result.fold(
+                    onSuccess = { pendingImport = it },
+                    onFailure = { Toast.makeText(context, "读取失败：${it.message ?: "未知错误"}", Toast.LENGTH_LONG).show() },
+                )
+            }
+        }
+    }
 
     LaunchedEffect(state.message) {
         state.message?.let { message ->
@@ -481,6 +533,19 @@ fun UnifiedStorageScreen(
                     )
                 }
             }
+            item("storage-backup-header") {
+                StorageSectionTitle(
+                    title = "本地备份",
+                    subtitle = "收藏、历史、保存搜索与阅读设置",
+                )
+            }
+            item("storage-backup") {
+                StorageBackupCard(
+                    enabled = !state.busy,
+                    onExport = { exportBackupLauncher.launch("sanyuanse-backup.json") },
+                    onImport = { importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                )
+            }
         }
     }
 
@@ -516,6 +581,62 @@ fun UnifiedStorageScreen(
                 }
             },
         )
+    }
+
+    pendingImport?.let { plan ->
+        AlertDialog(
+            onDismissRequest = { pendingImport = null },
+            title = { Text("恢复本地备份？") },
+            text = {
+                Text(
+                    "${plan.summary}\n将覆盖本机收藏、历史、保存搜索和阅读设置；账号登录状态与已下载图片不受影响。",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingImport = null
+                        val result = runCatching { UnifiedBackup.apply(plan) }
+                        Toast.makeText(
+                            context,
+                            result.fold({ it }, { "恢复失败：${it.message ?: "未知错误"}" }),
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    },
+                ) { Text("恢复") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingImport = null }) { Text("取消") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun StorageBackupCard(
+    enabled: Boolean,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                "导出收藏、历史、保存搜索和阅读设置（不含账号与已下载图片）。导入前会先预览并确认。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onExport, enabled = enabled) { Text("导出备份") }
+                OutlinedButton(onClick = onImport, enabled = enabled) { Text("导入备份") }
+            }
+        }
     }
 }
 

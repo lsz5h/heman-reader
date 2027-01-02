@@ -1,5 +1,6 @@
 package com.shizq.bika.ui
 
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -11,6 +12,7 @@ import com.shizq.bika.core.datastore.UserPreferencesDataSource
 import com.shizq.bika.core.network.BikaDataSource
 import com.shizq.bika.core.network.model.nextPageKey
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import jakarta.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -126,6 +128,7 @@ private fun UnifiedSearchUiState.withSourceState(source: UnifiedSource, next: So
  */
 @HiltViewModel
 class UnifiedSearchViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val bika: BikaDataSource,
     private val userPreferences: UserPreferencesDataSource,
 ) : ViewModel() {
@@ -449,7 +452,12 @@ class UnifiedSearchViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val message = e.message?.takeIf { it.isNotBlank() }?.take(180) ?: "加载下一段失败，请稍后重试"
+                val message = networkErrorMessage(
+                    online = UnifiedConnectivity.isOnline(context),
+                    raw = e.message,
+                    fallback = "加载下一段失败，请稍后重试",
+                    offlineText = UnifiedConnectivity.OFFLINE_KEEP_MESSAGE,
+                )
                 if (state.searchedQuery == query) {
                     val latest = state.sourceStateOf(source)
                     if (latest.loadingMore && latest.nextPage == requestedPage) {
@@ -489,6 +497,21 @@ class UnifiedSearchViewModel @Inject constructor(
             recentSearches = state.recentSearches,
             savedSearches = state.savedSearches,
         )
+    }
+
+    /** Adds or removes the existing Chinese-language chip without losing other filters. */
+    fun setChineseOnly(enabled: Boolean) {
+        val hasIncluded = state.chips.any {
+            it.kind == SEARCH_KIND_LANGUAGE && !it.excluded
+        }
+        if (enabled == hasIncluded) return
+        val base = state.chips.filterNot { it.kind == SEARCH_KIND_LANGUAGE }
+        val next = if (enabled) base + chipsFromQuery("中文") else base
+        if (next.isEmpty()) {
+            clear()
+            return
+        }
+        beginSearch(SearchIntent(next), force = false)
     }
 
     private fun cancelSearch() {
@@ -904,9 +927,14 @@ class UnifiedSearchViewModel @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            val online = UnifiedConnectivity.isOnline(context)
             SourceSearchState(
                 loading = false,
-                error = e.message?.takeIf { it.isNotBlank() }?.take(180) ?: "请求失败，请稍后重试",
+                error = networkErrorMessage(
+                    online = online,
+                    raw = e.message,
+                    fallback = "请求失败，请稍后重试",
+                ),
             )
         }
     }

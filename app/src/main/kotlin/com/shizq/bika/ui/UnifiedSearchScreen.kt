@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.shizq.bika.ui
 
 import android.widget.Toast
@@ -38,6 +40,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarDuration
@@ -45,6 +48,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -95,6 +99,17 @@ private fun stateOf(state: UnifiedSearchUiState, source: UnifiedSource): SourceS
 }
 
 /**
+ * Denominator for "loaded/total" counters. Bika/JM expose a real total;
+ * Pixiv does not, so an unfinished Pixiv search uses "?" and a finished one
+ * can safely show the loaded count as the total.
+ */
+private fun SourceSearchState.displayTotal(): String = when {
+    totalKnown && total > 0 -> maxOf(total, items.size).toString()
+    !hasMore -> items.size.toString()
+    else -> "?"
+}
+
+/**
  * v0.3b: native unified search. All three sources are queried by Kotlin
  * clients and rendered with one result-card component. No handoff jump is
  * needed to see search results; clicking a card opens its source detail.
@@ -115,6 +130,7 @@ fun UnifiedSearchScreen(
     val pendingUndo = viewModel.pendingUndo
     var showSaveDialog by remember { mutableStateOf(false) }
     var saveName by remember { mutableStateOf("") }
+    var showFilters by remember { mutableStateOf(false) }
     LaunchedEffect(pendingUndo?.id) {
         val undo = pendingUndo ?: return@LaunchedEffect
         val result = snackbarHostState.showSnackbar(
@@ -180,13 +196,20 @@ fun UnifiedSearchScreen(
                     onValueChange = viewModel::onQueryChange,
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = {
-                        Text(if (state.chips.isEmpty()) "搜索作品、角色、作者、标签或代号…" else "继续添加关键词…")
+                        Text(if (state.chips.isEmpty()) "搜索作品、作者、标签…" else "继续添加关键词…")
                     },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     trailingIcon = {
-                        if (state.query.isNotEmpty()) {
-                            IconButton(onClick = viewModel::clearInput) {
-                                Icon(Icons.Filled.Close, contentDescription = "清空")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (state.query.isNotEmpty()) {
+                                IconButton(onClick = viewModel::clearInput) {
+                                    Icon(Icons.Filled.Close, contentDescription = "清空")
+                                }
+                            }
+                            if (state.searchedQuery != null) {
+                                TextButton(onClick = { showFilters = true }) {
+                                    Text("筛选")
+                                }
                             }
                         }
                     },
@@ -279,6 +302,113 @@ fun UnifiedSearchScreen(
                 TextButton(onClick = { showSaveDialog = false }) { Text("取消") }
             },
         )
+    }
+    if (showFilters) {
+        ModalBottomSheet(onDismissRequest = { showFilters = false }) {
+            SearchFilterSheet(
+                selectedSource = selectedSource,
+                chineseOnly = state.chips.any {
+                    it.kind == SEARCH_KIND_LANGUAGE && !it.excluded
+                },
+                onChineseOnlyChange = viewModel::setChineseOnly,
+                onSelectSource = viewModel::selectSource,
+                onPixivFiltersChanged = { viewModel.retrySource(UnifiedSource.PIXIV) },
+                onDismiss = { showFilters = false },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchFilterSheet(
+    selectedSource: UnifiedSource,
+    chineseOnly: Boolean,
+    onChineseOnlyChange: (Boolean) -> Unit,
+    onSelectSource: (UnifiedSource) -> Unit,
+    onPixivFiltersChanged: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var showR18 by remember { mutableStateOf(UnifiedRouting.pixivShowR18) }
+    var showR18g by remember { mutableStateOf(UnifiedRouting.pixivShowR18g) }
+    var showAi by remember { mutableStateOf(UnifiedRouting.pixivShowAi) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
+    ) {
+        Text("筛选", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("仅中文", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    "只保留中文标题、汉化或中文标签的结果；对 Bika / JM 生效。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = chineseOnly, onCheckedChange = onChineseOnlyChange)
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("查看来源", style = MaterialTheme.typography.labelLarge)
+        Spacer(Modifier.height(4.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            UnifiedSource.entries.forEach { source ->
+                TextButton(onClick = { onSelectSource(source) }) {
+                    Text(
+                        styleOf(source).label,
+                        color = if (source == selectedSource) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("Pixiv 内容过滤", style = MaterialTheme.typography.labelLarge)
+        Text(
+            "修改后会重新请求 Pixiv 结果；不会影响 Bika / JM。",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        ReaderToggleRow(
+            title = "显示 R-18",
+            subtitle = "在 Pixiv 结果中包含 R-18 内容。",
+            checked = showR18,
+            onCheckedChange = {
+                showR18 = it
+                UnifiedRouting.setPixivFilters(showR18, showR18g, showAi)
+                onPixivFiltersChanged()
+            },
+        )
+        ReaderToggleRow(
+            title = "显示 R-18G",
+            subtitle = "在 Pixiv 结果中包含 R-18G 内容。",
+            checked = showR18g,
+            onCheckedChange = {
+                showR18g = it
+                UnifiedRouting.setPixivFilters(showR18, showR18g, showAi)
+                onPixivFiltersChanged()
+            },
+        )
+        ReaderToggleRow(
+            title = "显示 AI 作品",
+            subtitle = "在 Pixiv 结果中包含 AI 生成内容。",
+            checked = showAi,
+            onCheckedChange = {
+                showAi = it
+                UnifiedRouting.setPixivFilters(showR18, showR18g, showAi)
+                onPixivFiltersChanged()
+            },
+        )
+        Spacer(Modifier.height(8.dp))
+        TextButton(onClick = onDismiss) { Text("完成") }
     }
 }
 
@@ -485,19 +615,7 @@ private fun SearchIntro(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-            shape = RoundedCornerShape(6.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-        ) {
-            Text(
-                "按代号搜索：纯数字同查 JM/Pixiv；Bika 用 24 位十六进制。也支持 jm:4267、pixiv:123456、bika:<id> 或作品链接。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-            )
-        }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(4.dp))
         if (savedSearches.isNotEmpty()) {
             Text(
                 "已保存搜索",
@@ -628,11 +746,6 @@ private fun SearchResults(
     val sourceState = stateOf(state, selectedSource)
     val style = styleOf(selectedSource)
     val isCodeSearch = state.chips.any { it.kind == SEARCH_KIND_CODE }
-    val bothCodeSourcesFound = state.chips.singleOrNull()
-        ?.takeIf { it.kind == SEARCH_KIND_CODE }
-        ?.sourceScope == setOf(UnifiedSource.JM, UnifiedSource.PIXIV) &&
-        state.jm.items.isNotEmpty() &&
-        state.pixiv.items.isNotEmpty()
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
@@ -649,14 +762,6 @@ private fun SearchResults(
                 )
             }
         }
-        if (bothCodeSourcesFound) {
-            Text(
-                "这个数字代号在 JMComic3 和 Pixiv 都有结果，点上方来源切换查看。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 4.dp),
-            )
-        }
         when {
             sourceState.loading -> Box(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -672,7 +777,6 @@ private fun SearchResults(
                     canOpenBika = selectedSource == UnifiedSource.BIKA && !isBikaLoggedIn,
                     canUseWebSearch = !isCodeSearch &&
                         (selectedSource == UnifiedSource.JM || selectedSource == UnifiedSource.PIXIV),
-                    isCodeSearch = isCodeSearch,
                     onRetry = { onRetrySource(selectedSource) },
                     onOpenBika = onOpenBika,
                     onOpenWebSearch = {
@@ -790,11 +894,7 @@ private fun SearchLoadMoreFooter(
             }
             state.hasMore -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    if (state.totalKnown) {
-                        "已载入 ${state.items.size} / ${state.total} · 下滑自动续载"
-                    } else {
-                        "已载入 ${state.items.size} 条 · 下滑自动续载"
-                    },
+                    "已载入 ${state.items.size} / ${state.displayTotal()}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -828,9 +928,8 @@ private fun SourceResultTab(
     val countText = when {
         state.loading -> "搜索中…"
         state.error != null -> "出错"
-        state.totalKnown && state.total > 0 -> "${state.total} 条"
-        state.items.isNotEmpty() -> "${state.items.size} 条"
-        else -> "0 条"
+        state.scopeExcluded -> "不适用"
+        else -> "${state.items.size}/${state.displayTotal()}"
     }
     Column(
         modifier = modifier
@@ -928,25 +1027,13 @@ private fun SourceEmptyRow(
             Text(
                 when {
                     state.scopeExcluded -> "当前筛选不适用于 ${style.label}"
+                    state.filteredOutCount > 0 -> "有 ${state.filteredOutCount} 条结果被筛选条件过滤"
                     isCodeSearch -> "${style.label} 没有找到这个代号"
                     else -> "${style.label} 没有找到结果"
                 },
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                when {
-                    state.scopeExcluded -> "所选关键词仅在其他来源生效"
-                    isCodeSearch -> "确认代号或链接是否完整；纯数字会同时查询 JM 与 Pixiv"
-                    state.filteredOutCount > 0 ->
-                        "有 ${state.filteredOutCount} 条原始结果，但被附加条件过滤"
-                    removable.isNotEmpty() -> "附加条件可能过严"
-                    else -> "换个关键词试试"
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (!state.scopeExcluded && removable.isNotEmpty()) {
                 Row(
@@ -984,7 +1071,6 @@ private fun SourceErrorCard(
     message: String,
     canOpenBika: Boolean,
     canUseWebSearch: Boolean,
-    isCodeSearch: Boolean = false,
     onRetry: () -> Unit,
     onOpenBika: () -> Unit,
     onOpenWebSearch: () -> Unit,
@@ -996,7 +1082,7 @@ private fun SourceErrorCard(
     ) {
         Column(modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
             Text(
-                if (isCodeSearch) "${style.label} 没有找到这个代号" else "${style.label} 这次没有搜成",
+                "${style.label} 搜索失败",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.error,

@@ -51,6 +51,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.shizq.bika.core.datastore.UserPreferencesDataSource
+import com.shizq.bika.core.network.dns.BikaRouteManager
 import com.shizq.bika.core.network.dns.BikaDnsDomains
 import com.shizq.bika.core.network.dns.DnsHostResolver
 import com.shizq.bika.core.network.dns.HostLatencyProbe
@@ -79,7 +80,11 @@ data class DnsSettingsUiState(
     val error: String? = null,
     val lines: Map<String, List<IpTestResult>> = emptyMap(),
     val currentApiDnsSet: Set<String> = emptySet(),
-    val currentImageDnsSet: Set<String> = emptySet()
+    val currentImageDnsSet: Set<String> = emptySet(),
+    val autoMode: Boolean = true,
+    val currentRouteLine: String = "telecom",
+    val currentRouteApiIp: String? = null,
+    val currentRouteImageIp: String? = null,
 )
 
 @HiltViewModel
@@ -87,9 +92,17 @@ class DnsSettingsViewModel @Inject constructor(
     private val userPreferencesDataSource: UserPreferencesDataSource,
     private val dnsHostResolver: DnsHostResolver,
     private val hostLatencyProbe: HostLatencyProbe,
+    private val routeManager: BikaRouteManager,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(DnsSettingsUiState())
+    private val _uiState = MutableStateFlow(
+        DnsSettingsUiState(
+            autoMode = routeManager.isAutoMode(),
+            currentRouteLine = routeManager.currentLineName(),
+            currentRouteApiIp = routeManager.currentApiIp(),
+            currentRouteImageIp = routeManager.currentImageIp(),
+        ),
+    )
     val uiState: StateFlow<DnsSettingsUiState> = _uiState.asStateFlow()
 
     init {
@@ -113,6 +126,17 @@ class DnsSettingsViewModel @Inject constructor(
                 val userData = userPreferencesDataSource.userData.first()
                 val currentApiDns = userData.network.dns.apiDnsHosts
                 val currentImageDns = userData.network.dns.imageDnsHosts
+                val routeAuto = routeManager.isAutoMode()
+                val effectiveApiDns = if (routeAuto) {
+                    routeManager.currentApiIp()?.let(::setOf) ?: currentApiDns
+                } else {
+                    currentApiDns
+                }
+                val effectiveImageDns = if (routeAuto) {
+                    routeManager.currentImageIp()?.let(::setOf) ?: currentImageDns
+                } else {
+                    currentImageDns
+                }
 
                 val grouped = combined.groupBy({ it.lineName }) { host ->
                     IpTestResult(
@@ -131,8 +155,16 @@ class DnsSettingsViewModel @Inject constructor(
                 _uiState.value = _uiState.value.copy(
                     isFetching = false,
                     lines = grouped,
-                    currentApiDnsSet = currentApiDns,
-                    currentImageDnsSet = currentImageDns
+                    currentApiDnsSet = effectiveApiDns,
+                    currentImageDnsSet = effectiveImageDns,
+                    autoMode = routeAuto,
+                    currentRouteLine = if (routeAuto) {
+                        routeManager.currentLineName()
+                    } else {
+                        userData.network.dns.activeLine
+                    },
+                    currentRouteApiIp = routeManager.currentApiIp(),
+                    currentRouteImageIp = routeManager.currentImageIp(),
                 )
 
                 startLatencyTest()
@@ -179,6 +211,7 @@ class DnsSettingsViewModel @Inject constructor(
     }
 
     fun selectIp(ip: String, domain: String, lineName: String) {
+        routeManager.setAutoMode(false)
         viewModelScope.launch {
             val selectedIp = ip
             val otherDomain =
@@ -229,12 +262,17 @@ class DnsSettingsViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(
                 lines = updatedLines,
                 currentApiDnsSet = finalApiDns,
-                currentImageDnsSet = finalImageDns
+                currentImageDnsSet = finalImageDns,
+                autoMode = false,
+                currentRouteLine = lineName,
+                currentRouteApiIp = finalApiDns.firstOrNull(),
+                currentRouteImageIp = finalImageDns.firstOrNull(),
             )
         }
     }
 
     fun applyLowestLatencyIp() {
+        routeManager.setAutoMode(false)
         val allResults = _uiState.value.lines.values.flatten()
         fun best(domain: String) = allResults
             .filter { it.domain == domain && it.latency != null && it.latency != Long.MAX_VALUE }
@@ -283,12 +321,17 @@ class DnsSettingsViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(
                 lines = updatedLines,
                 currentApiDnsSet = finalApiDns,
-                currentImageDnsSet = finalImageDns
+                currentImageDnsSet = finalImageDns,
+                autoMode = false,
+                currentRouteLine = finalLineName,
+                currentRouteApiIp = finalApiDns.firstOrNull(),
+                currentRouteImageIp = finalImageDns.firstOrNull(),
             )
         }
     }
 
     fun resetToDefault() {
+        routeManager.setAutoMode(false)
         viewModelScope.launch {
             val defaultDns = setOf("104.21.20.188")
             userPreferencesDataSource.updateDnsSettings(defaultDns, defaultDns, "telecom")
@@ -300,7 +343,39 @@ class DnsSettingsViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(
                 lines = updatedLines,
                 currentApiDnsSet = defaultDns,
-                currentImageDnsSet = defaultDns
+                currentImageDnsSet = defaultDns,
+                autoMode = false,
+                currentRouteLine = "telecom",
+                currentRouteApiIp = defaultDns.firstOrNull(),
+                currentRouteImageIp = defaultDns.firstOrNull(),
+            )
+        }
+    }
+
+    /**
+     * Switches Bika between fixed manual DNS choices and the automatic
+     * health-based line chooser. Enabling it waits for the first automatic pick
+     * so the settings screen can show the newly effective line immediately.
+     */
+    fun setAutoRoute(enabled: Boolean) {
+        routeManager.setAutoMode(enabled)
+        _uiState.value = _uiState.value.copy(autoMode = enabled)
+        viewModelScope.launch {
+            if (enabled) {
+                routeManager.warmUpNow()
+            }
+            val current = runCatching { userPreferencesDataSource.userData.first() }.getOrNull()
+            _uiState.value = _uiState.value.copy(
+                autoMode = routeManager.isAutoMode(),
+                currentRouteLine = routeManager.currentLineName(),
+                currentRouteApiIp = routeManager.currentApiIp(),
+                currentRouteImageIp = routeManager.currentImageIp(),
+                currentApiDnsSet = routeManager.currentApiIp()?.let(::setOf)
+                    ?: current?.network?.dns?.apiDnsHosts
+                    ?: _uiState.value.currentApiDnsSet,
+                currentImageDnsSet = routeManager.currentImageIp()?.let(::setOf)
+                    ?: current?.network?.dns?.imageDnsHosts
+                    ?: _uiState.value.currentImageDnsSet,
             )
         }
     }

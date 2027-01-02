@@ -1,5 +1,6 @@
 package com.shizq.bika.ui
 
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -9,6 +10,7 @@ import com.shizq.bika.core.data.model.Chapter
 import com.shizq.bika.core.data.repository.ChapterRepository
 import com.shizq.bika.core.network.BikaDataSource
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import jakarta.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -38,6 +40,9 @@ sealed interface NativeReaderState {
         val progressKey: String,
         /** Non-null only for JM; lets reader reload the chapter via another API host. */
         val jmAlbumId: String? = null,
+        /** Non-null for Bika chapters; lets the reader refetch pages after a line switch. */
+        val bikaComicId: String? = null,
+        val bikaChapterOrder: Int? = null,
     ) : NativeReaderState
     /** Pixiv single illustrations / multi-page illustrations keep the gallery-style viewer. */
     data class Illustration(val title: String, val urls: List<String>) : NativeReaderState
@@ -76,8 +81,38 @@ data class BikaUnifiedChapter(
     val updatedAt: String,
 )
 
+/**
+ * Picks the next chapter after [currentOrder]. With [skipRead], a chapter is
+ * skipped only when its own total page count is known and its saved page
+ * progress reached that total. Progress is looked up by chapter key rather
+ * than through the single per-work watch-history row.
+ */
+internal fun nextBikaChapterForReader(
+    chapters: List<BikaUnifiedChapter>,
+    currentOrder: Int,
+    comicId: String,
+    skipRead: Boolean,
+    progressOf: (String) -> Int,
+    totalPagesOf: (String) -> Int,
+): BikaUnifiedChapter? {
+    val sorted = chapters.sortedBy { it.order }
+    val currentIndex = sorted.indexOfFirst { it.order == currentOrder }
+    if (currentIndex < 0) return null
+    var index = currentIndex + 1
+    while (index < sorted.size) {
+        val chapter = sorted[index]
+        if (!skipRead) return chapter
+        val key = "bika:$comicId:${chapter.order}"
+        val total = totalPagesOf(key)
+        if (total <= 0 || progressOf(key) < total) return chapter
+        index += 1
+    }
+    return null
+}
+
 @HiltViewModel
 class NativeDetailViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val bika: BikaDataSource,
     private val chapterRepository: ChapterRepository,
 ) : ViewModel() {
@@ -106,7 +141,13 @@ class NativeDetailViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                NativeDetailState.Error(e.message?.takeIf { it.isNotBlank() } ?: "详情加载失败")
+                NativeDetailState.Error(
+                    networkErrorMessage(
+                        online = UnifiedConnectivity.isOnline(context),
+                        raw = e.message,
+                        fallback = "详情加载失败",
+                    ),
+                )
             }
             state = loaded
             if (loaded !is NativeDetailState.Error) recordHistoryOpened(item, loaded)
@@ -166,7 +207,13 @@ class NativeDetailViewModel @Inject constructor(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        NativeReaderState.Error(e.message?.takeIf { it.isNotBlank() } ?: "取页失败")
+                        NativeReaderState.Error(
+                            networkErrorMessage(
+                                online = UnifiedConnectivity.isOnline(context),
+                                raw = e.message,
+                                fallback = "取页失败",
+                            ),
+                        )
                     }
                 }
             }
@@ -226,6 +273,48 @@ class NativeDetailViewModel @Inject constructor(
     }
 
     /**
+     * Refetches the current Bika chapter after an image/line failure. The
+     * unified reader keeps its current page, just like the JM host reload.
+     */
+    suspend fun reloadBikaPages(comicId: String, chapterOrder: Int): Boolean {
+        val current = reader as? NativeReaderState.Manga ?: return false
+        if (current.bikaComicId != comicId || current.bikaChapterOrder != chapterOrder) return false
+        return try {
+            val allPages = mutableListOf<MangaPage>()
+            var apiPage = 1
+            var totalApiPages = 1
+            while (apiPage <= totalApiPages && apiPage <= 200) {
+                val response = bika.getChapterPages(comicId, chapterOrder, apiPage)
+                val pageData = response.imagePages
+                totalApiPages = pageData.pages.coerceAtLeast(1)
+                val mapped = pageData.docs
+                    .map { it.media.originalImageUrl }
+                    .filter { it.startsWith("http") }
+                    .mapIndexed { index, url ->
+                        MangaPage(
+                            page = allPages.size + index + 1,
+                            url = url,
+                            imageReferer = "",
+                        )
+                    }
+                allPages += mapped
+                if (pageData.docs.isEmpty() || mapped.isEmpty()) break
+                apiPage += 1
+            }
+            if (allPages.isEmpty()) return false
+            val latest = reader as? NativeReaderState.Manga
+            if (latest != null && latest.bikaComicId == comicId && latest.bikaChapterOrder == chapterOrder) {
+                reader = latest.copy(pages = allPages)
+            }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
      * Bika chapter pages go through the same unified reader as JM/Pixiv.
      * The detail is fetched through Bika's authenticated native data source;
      * only the presentation layer is unified here.
@@ -273,13 +362,42 @@ class NativeDetailViewModel @Inject constructor(
                     title = listOf(comicTitle, chapter.title).filter { it.isNotBlank() }.joinToString(" · "),
                     pages = allPages,
                     progressKey = "bika:$comicId:${chapter.order}",
+                    bikaComicId = comicId,
+                    bikaChapterOrder = chapter.order,
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                NativeReaderState.Error(e.message?.takeIf { it.isNotBlank() } ?: "取页失败")
+                NativeReaderState.Error(
+                    networkErrorMessage(
+                        online = UnifiedConnectivity.isOnline(context),
+                        raw = e.message,
+                        fallback = "取页失败",
+                    ),
+                )
             }
         }
+    }
+
+    /**
+     * Opens the next Bika chapter in reading order. When [skipRead] is true,
+     * chapters whose last saved page reached the chapter total are skipped.
+     */
+    fun openNextBikaChapter(skipRead: Boolean): Boolean {
+        val current = reader as? NativeReaderState.Manga ?: return false
+        val comicId = current.bikaComicId ?: return false
+        val order = current.bikaChapterOrder ?: return false
+        val detail = state as? NativeDetailState.Bika ?: return false
+        val next = nextBikaChapterForReader(
+            chapters = detail.chapters,
+            currentOrder = order,
+            comicId = comicId,
+            skipRead = skipRead,
+            progressOf = UnifiedRouting::readerProgress,
+            totalPagesOf = UnifiedRouting::readerTotalPages,
+        ) ?: return false
+        openBikaChapter(comicId, detail.detail.title, next)
+        return true
     }
 
     /**
@@ -385,7 +503,11 @@ class NativeDetailViewModel @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            e.message?.takeIf { it.isNotBlank() }?.take(160) ?: "下载准备失败"
+            networkErrorMessage(
+                online = UnifiedConnectivity.isOnline(context),
+                raw = e.message,
+                fallback = "下载准备失败",
+            )
         }
     }
 

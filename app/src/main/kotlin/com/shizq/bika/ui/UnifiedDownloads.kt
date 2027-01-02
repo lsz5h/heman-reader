@@ -34,7 +34,7 @@ interface UnifiedDownloadSettingsEntryPoint {
     fun userPreferences(): UserPreferencesDataSource
 }
 
-enum class UnifiedDownloadStatus { PENDING, DOWNLOADING, COMPLETED, FAILED }
+enum class UnifiedDownloadStatus { PENDING, DOWNLOADING, PAUSED, COMPLETED, FAILED }
 
 data class UnifiedDownloadPage(
     val page: Int,
@@ -302,6 +302,17 @@ object UnifiedDownloads {
         startTask(key)
     }
 
+    /** Moves a waiting task to the front of the queue without preempting active work. */
+    @Synchronized
+    fun prioritize(key: String) {
+        val task = tasks.firstOrNull { it.key == key } ?: return
+        if (task.status != UnifiedDownloadStatus.PENDING) return
+        tasks = listOf(task) + tasks.filterNot { it.key == key }
+        if (waitQueue.remove(key)) waitQueue.addFirst(key)
+        persist()
+        drainQueue()
+    }
+
     @Synchronized
     fun cancel(key: String) {
         val task = tasks.firstOrNull { it.key == key } ?: return
@@ -311,6 +322,22 @@ object UnifiedDownloads {
         tasks = tasks.map {
             if (it.key == key) it.copy(status = UnifiedDownloadStatus.FAILED, error = "已取消") else it
         }
+        persist()
+        drainQueue()
+    }
+
+    /** Stops the active job but keeps downloaded pages so it can resume later. */
+    @Synchronized
+    fun pause(key: String) {
+        val task = tasks.firstOrNull { it.key == key } ?: return
+        if (task.status != UnifiedDownloadStatus.PENDING &&
+            task.status != UnifiedDownloadStatus.DOWNLOADING
+        ) return
+        waitQueue.remove(key)
+        tasks = tasks.map {
+            if (it.key == key) it.copy(status = UnifiedDownloadStatus.PAUSED, error = null) else it
+        }
+        activeJobs.remove(key)?.cancel()
         persist()
         drainQueue()
     }
@@ -381,18 +408,28 @@ object UnifiedDownloads {
                     downloadTask(key)
                 } catch (e: CancellationException) {
                     if (activeJobs[key] === self &&
-                        tasks.any { it.key == key && it.status != UnifiedDownloadStatus.COMPLETED }
+                        tasks.any {
+                            it.key == key &&
+                                it.status != UnifiedDownloadStatus.COMPLETED &&
+                                it.status != UnifiedDownloadStatus.PAUSED
+                        }
                     ) {
                         updateTask(key) { it.copy(status = UnifiedDownloadStatus.FAILED, error = "已取消") }
                     }
                     throw e
                 } catch (e: Exception) {
                     if (activeJobs[key] === self) {
+                        val ctx = appContext
+                        val offline = ctx != null && !UnifiedConnectivity.isOnline(ctx)
                         updateTask(key) {
                             it.copy(
                                 status = UnifiedDownloadStatus.FAILED,
-                                error = e.message?.takeIf { message -> message.isNotBlank() }
-                                    ?.take(160) ?: "下载失败",
+                                error = if (offline) {
+                                    UnifiedConnectivity.OFFLINE_MESSAGE
+                                } else {
+                                    e.message?.takeIf { message -> message.isNotBlank() }
+                                        ?.take(160) ?: "下载失败"
+                                },
                             )
                         }
                     }

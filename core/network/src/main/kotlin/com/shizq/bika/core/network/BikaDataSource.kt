@@ -2,6 +2,7 @@ package com.shizq.bika.core.network
 
 import com.shizq.bika.core.model.SortOrder
 import com.shizq.bika.core.network.auth.SkipSessionExpiry
+import com.shizq.bika.core.network.dns.BikaRouteManager
 import com.shizq.bika.core.network.model.ActionData
 import com.shizq.bika.core.network.model.ChapterPagesData
 import com.shizq.bika.core.network.model.CollectionsData
@@ -34,6 +35,8 @@ import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -45,9 +48,17 @@ import kotlin.coroutines.cancellation.CancellationException
 private val logger = KotlinLogging.logger("BikaNetwork")
 
 @Singleton
-class BikaDataSource @Inject constructor(
+class BikaDataSource private constructor(
     private val client: HttpClient,
+    private val routeManager: BikaRouteManager?,
+    @Suppress("UNUSED_PARAMETER") marker: Unit,
 ) {
+    @Inject
+    constructor(client: HttpClient, routeManager: BikaRouteManager) : this(client, routeManager, Unit)
+
+    /** Legacy/test seam: no automatic route retry without a route manager. */
+    constructor(client: HttpClient) : this(client, null, Unit)
+
     private companion object {
         const val BOOTSTRAP_HOST = "68.183.234.72"
         // 引导接口可能走明文 HTTP 回退，响应内容必须严格校验：
@@ -65,6 +76,30 @@ class BikaDataSource @Inject constructor(
 
         fun String.evadeKeywordBlocking(): String =
             if (trim() in BLOCKED_KEYWORDS) trimEnd() + "   " else this
+    }
+
+    /**
+     * Read-only requests may be retried once on another DNS line. The second
+     * attempt is a fresh Ktor call, so the channel header and signature are
+     * rebuilt for the line the route manager just switched to. Mutating calls
+     * (auth, favourites, comments, punch-in, ...) deliberately bypass this.
+     */
+    private suspend inline fun <T> readWithRouteRetry(crossinline block: suspend () -> T): T {
+        val manager = routeManager ?: return block()
+        manager.beforeRead()
+        return try {
+            block()
+        } catch (e: CancellationException) {
+            // Ktor reports its own request timeout as CancellationException.
+            if (!currentCoroutineContext().isActive) throw e
+            if (manager.switchAfterFailure()) block() else throw e
+        } catch (e: UnauthorizedException) {
+            throw e
+        } catch (e: ApiException) {
+            throw e
+        } catch (e: Exception) {
+            if (manager.switchAfterFailure()) block() else throw e
+        }
     }
 
     suspend fun getBootstrapConfig(): NetworkBootstrapConfig {
@@ -144,25 +179,27 @@ class BikaDataSource @Inject constructor(
     }
 
     suspend fun fetchUserProfile(): ProfileData {
-        return client.get("users/profile").body()
+        return readWithRouteRetry { client.get("users/profile").body() }
     }
 
     suspend fun getKeywords(): KeywordsData {
-        return client.get("keywords").body()
+        return readWithRouteRetry { client.get("keywords").body() }
     }
 
     suspend fun getComicDetails(id: String): ComicData {
-        return client.get("comics/$id").body()
+        return readWithRouteRetry { client.get("comics/$id").body() }
     }
 
     suspend fun getRecommendations(id: String): RecommendationData {
-        return client.get("comics/$id/recommendation").body()
+        return readWithRouteRetry { client.get("comics/$id/recommendation").body() }
     }
 
     suspend fun getComicEpisodes(id: String, page: Int): EpisodeData {
-        return client.get("comics/$id/eps") {
-            parameter("page", page)
-        }.body()
+        return readWithRouteRetry {
+            client.get("comics/$id/eps") {
+                parameter("page", page)
+            }.body()
+        }
     }
 
     suspend fun toggleComicLike(id: String): ActionData {
@@ -174,30 +211,36 @@ class BikaDataSource @Inject constructor(
     }
 
     suspend fun getCollections(): CollectionsData {
-        return client.get("collections").body()
+        return readWithRouteRetry { client.get("collections").body() }
     }
 
     suspend fun getLeaderboard(timeType: String): LeaderboardData {
-        return client.get("comics/leaderboard") {
-            parameter("tt", timeType)
-            parameter("ct", "VC")
-        }.body()
+        return readWithRouteRetry {
+            client.get("comics/leaderboard") {
+                parameter("tt", timeType)
+                parameter("ct", "VC")
+            }.body()
+        }
     }
 
     suspend fun getKnightLeaderboard(): KnightLeaderboardData {
-        return client.get("comics/knight-leaderboard").body()
+        return readWithRouteRetry { client.get("comics/knight-leaderboard").body() }
     }
 
     suspend fun getChapterPages(id: String, order: Int, page: Int): ChapterPagesData {
-        return client.get("comics/$id/order/$order/pages") {
-            parameter("page", page)
-        }.body<ChapterPagesData>()
+        return readWithRouteRetry {
+            client.get("comics/$id/order/$order/pages") {
+                parameter("page", page)
+            }.body<ChapterPagesData>()
+        }
     }
 
     suspend fun getComments(type: Type, id: String, page: Int): CommentsData {
-        return client.get("${type.type}/$id/comments/") {
-            parameter("page", page)
-        }.body()
+        return readWithRouteRetry {
+            client.get("${type.type}/$id/comments/") {
+                parameter("page", page)
+            }.body()
+        }
     }
 
     /**
@@ -206,9 +249,11 @@ class BikaDataSource @Inject constructor(
      * 原名 getReplyReply（"回复的回复"？）必须靠注释才能看懂；改名后语义自解释。
      */
     suspend fun getCommentReplies(commentId: String, page: Int): CommentsData {
-        return client.get("comments/$commentId/childrens/") {
-            parameter("page", page)
-        }.body()
+        return readWithRouteRetry {
+            client.get("comments/$commentId/childrens/") {
+                parameter("page", page)
+            }.body()
+        }
     }
 
     /**
@@ -252,15 +297,17 @@ class BikaDataSource @Inject constructor(
         sort: SortOrder?,
         page: Int,
     ): ComicResource {
-        return client.get("comics") {
-            parameter("c", topic)
-            parameter("t", tag)
-            parameter("a", authorName)
-            parameter("ca", knightId)
-            parameter("ct", translationTeam)
-            parameter("s", sort?.value)
-            parameter("page", page)
-        }.body()
+        return readWithRouteRetry {
+            client.get("comics") {
+                parameter("c", topic)
+                parameter("t", tag)
+                parameter("a", authorName)
+                parameter("ca", knightId)
+                parameter("ct", translationTeam)
+                parameter("s", sort?.value)
+                parameter("page", page)
+            }.body()
+        }
     }
 
     @OptIn(ExperimentalSerializationApi::class)
@@ -270,28 +317,32 @@ class BikaDataSource @Inject constructor(
         sort: SortOrder,
         page: Int
     ): ComicResource {
-        return client.post("comics/advanced-search") {
-            val body = buildJsonObject {
-                put("keyword", JsonPrimitive(content.evadeKeywordBlocking()))
-                put("sort", JsonPrimitive(sort.value))
-                putJsonArray("categories") {
-                    addAll(categories)
+        return readWithRouteRetry {
+            client.post("comics/advanced-search") {
+                val body = buildJsonObject {
+                    put("keyword", JsonPrimitive(content.evadeKeywordBlocking()))
+                    put("sort", JsonPrimitive(sort.value))
+                    putJsonArray("categories") {
+                        addAll(categories)
+                    }
                 }
-            }
-            parameter("page", page)
-            setBody(body)
-        }.body()
+                parameter("page", page)
+                setBody(body)
+            }.body()
+        }
     }
 
     suspend fun getFavouriteComics(sort: SortOrder, page: Int): ComicResource {
-        return client.get("users/favourite") {
-            parameter("s", sort.value)
-            parameter("page", page)
-        }.body()
+        return readWithRouteRetry {
+            client.get("users/favourite") {
+                parameter("s", sort.value)
+                parameter("page", page)
+            }.body()
+        }
     }
 
     suspend fun getRandomComics(): ComicRandomData {
-        return client.get("comics/random").body()
+        return readWithRouteRetry { client.get("comics/random").body() }
     }
 
     /**
@@ -339,14 +390,18 @@ class BikaDataSource @Inject constructor(
 
     /** 获取当前用户发表过的评论列表（原名 mineComment 是名词短语，不是动作，且 "mine" 有"挖矿"的歧义）。 */
     suspend fun getMyComments(page: Int): CommentDoc {
-        return client.get("users/my-comments") {
-            parameter("page", page)
-        }.body()
+        return readWithRouteRetry {
+            client.get("users/my-comments") {
+                parameter("page", page)
+            }.body()
+        }
     }
 
     suspend fun getNotifications(page: Int): NotificationsData {
-        return client.get("users/notifications") {
-            parameter("page", page)
-        }.body()
+        return readWithRouteRetry {
+            client.get("users/notifications") {
+                parameter("page", page)
+            }.body()
+        }
     }
 }

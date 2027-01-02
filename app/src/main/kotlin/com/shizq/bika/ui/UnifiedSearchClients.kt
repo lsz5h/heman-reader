@@ -663,12 +663,21 @@ internal class JmSearchClient(
 internal class PixivSearchClient(
     private val http: OkHttpClient = searchHttpClient(),
 ) {
+    private fun elapsedMsSince(startedNanos: Long): Long =
+        ((System.nanoTime() - startedNanos) / 1_000_000L).coerceAtLeast(1L)
+
     suspend fun search(query: String, page: Int = 1): PixivSearchPage = withContext(Dispatchers.IO) {
         var lastError: Exception? = null
         for (base in orderedBases()) {
+            val started = System.nanoTime()
             try {
-                return@withContext searchOnBase(base, query, page)
+                val result = searchOnBase(base, query, page)
+                PixivRouteHealth.recordSuccess(base, elapsedMsSince(started))
+                return@withContext result
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
+                PixivRouteHealth.recordFailure(base, cooldownMs = PixivRouteHealth.cooldownFor(e))
                 lastError = e
             }
         }
@@ -680,10 +689,13 @@ internal class PixivSearchClient(
         try {
             val started = System.nanoTime()
             searchOnBase(base, "test", 1)
-            ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L)
+            val elapsed = elapsedMsSince(started)
+            PixivRouteHealth.recordSuccess(base, elapsed)
+            elapsed
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            PixivRouteHealth.recordFailure(base, cooldownMs = PixivRouteHealth.cooldownFor(e))
             null
         }
     }
@@ -695,9 +707,15 @@ internal class PixivSearchClient(
     suspend fun ranking(mode: String = "day"): List<UnifiedSearchItem> = withContext(Dispatchers.IO) {
         var lastError: Exception? = null
         for (base in orderedBases()) {
+            val started = System.nanoTime()
             try {
-                return@withContext rankingOnBase(base, mode)
+                val result = rankingOnBase(base, mode)
+                PixivRouteHealth.recordSuccess(base, elapsedMsSince(started))
+                return@withContext result
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
+                PixivRouteHealth.recordFailure(base, cooldownMs = PixivRouteHealth.cooldownFor(e))
                 lastError = e
             }
         }
@@ -708,9 +726,15 @@ internal class PixivSearchClient(
     suspend fun trendingTags(): List<String> = withContext(Dispatchers.IO) {
         var lastError: Exception? = null
         for (base in orderedBases()) {
+            val started = System.nanoTime()
             try {
-                return@withContext trendingTagsOnBase(base)
+                val result = trendingTagsOnBase(base)
+                PixivRouteHealth.recordSuccess(base, elapsedMsSince(started))
+                return@withContext result
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
+                PixivRouteHealth.recordFailure(base, cooldownMs = PixivRouteHealth.cooldownFor(e))
                 lastError = e
             }
         }
@@ -720,16 +744,23 @@ internal class PixivSearchClient(
     fun availableBases(): List<String> = BASES
 
     private fun orderedBases(): List<String> {
+        val ranked = PixivRouteHealth.ordered(BASES)
         val preferred = UnifiedRouting.selectedPixivBase
-        return if (preferred != null) listOf(preferred) + BASES.filterNot { it == preferred } else BASES
+        return if (preferred != null) listOf(preferred) + ranked.filterNot { it == preferred } else ranked
     }
 
     suspend fun illustDetail(id: String): PixivDetail = withContext(Dispatchers.IO) {
         var lastError: Exception? = null
         for (base in orderedBases()) {
+            val started = System.nanoTime()
             try {
-                return@withContext detailOnBase(base, id)
+                val result = detailOnBase(base, id)
+                PixivRouteHealth.recordSuccess(base, elapsedMsSince(started))
+                return@withContext result
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
+                PixivRouteHealth.recordFailure(base, cooldownMs = PixivRouteHealth.cooldownFor(e))
                 lastError = e
             }
         }

@@ -4,6 +4,57 @@
 
 This is an early source repository. Versions before `v0.4.2-alpha` were developed locally and are recorded here for context; the public source snapshot starts at `v0.5.0-alpha`.
 
+## v0.15.0-beta.1 — 2027-01-02 (reader, routing, search/home/download polish)
+
+**Release status**
+
+- Minor beta: `versionCode` 89 → **90**, `SANYUANSE_VERSION` `v0.14.2-beta.1` → **`v0.15.0-beta.1`** (upstream `versionName` stays 1.11.28 for package/display continuity). Published as the latest GitHub release; the public download is the **clean** release build without JMComic3/Pixiv Viewer web bundles.
+- This is the largest post-v0.14.2 feature batch: reader completion, health-based automatic routing for all three sources, home update flow, search filters/counts, download queue controls, local backup, first-run notice and unified offline messages.
+
+**Reader**
+
+- The phone-shaped mode button was removed; the gear is the only reader-settings entry. The sheet is grouped into 阅读方式 / 自动阅读 / 背景与亮度 / 显示 / 条漫排版 / 手势与翻页 / 章节 / 阅读预设 and includes restore-defaults.
+- New display controls: six page backgrounds (black / dark gray / gray / white / sepia / green), 0–60% screen dimming, show-page-number and keep-screen-on switches, webtoon page gap 0–24 dp and side padding 0–32 dp.
+- New navigation controls: default / inverted / menu-only tap zones with a three-column visual preview, hardware volume-key paging with optional inversion, and per-work reader-mode overrides that can be cleared to follow the global setting again.
+- New reading features: conservative automatic white-border cropping, two-page spreads in horizontal LTR/RTL modes, opt-in automatic webtoon/paged detection from the first page's aspect ratio, three saved reader presets (apply / overwrite / delete), a full-screen zoom overlay (double-tap or “立即放大当前页”, pinch 1–5×, drag, fit screen/width/height), grayscale E-ink mode, automatic next-chapter continuation, skip-read chapters, and sampled jump-page thumbnails.
+- Bika chapter reads now record total pages per chapter; “跳过已读章节” compares the chapter's own saved page with its own total instead of relying on the single per-work watch-history row.
+
+**Home, search and downloads**
+
+- Home adds “继续阅读” (six most recent works with saved page progress) and a Bika “收藏更新” feed. Favorite records persist the last seen chapter count/update timestamp; checking shows total chapters/date or a “新增 N 话” badge and can be refreshed manually.
+- Search type-ahead/intro copy is shorter. A filter sheet (search field → 筛选) provides Chinese-only, result-source selection and Pixiv R-18/R-18G/AI filters. Per-source counters use one `loaded/total` format; Pixiv shows `loaded/?` while a next page exists, then `loaded/loaded` when finished.
+- Unified downloads gain pause/resume with completed pages preserved, a current-chapter download action in Bika reader settings, and a “优先” button for waiting tasks. Priority moves a pending task to the queue head and UI top but does not preempt an active transfer; the default queue remains FIFO with the user's 1–5 concurrency limit.
+
+**Automatic routing**
+
+- JM, Pixiv and Bika share a route-health engine: successful routes are preferred, failures enter cooldown, and all-cooling states still keep candidates available in recovery order.
+- Pixiv's six HibiAPI nodes automatically rank by health/last success/latency, use 60-second failure cooldowns (10 minutes for rate-limit responses), and record the last successful node. JM's health state is unified with the same engine.
+- Bika automatically selects API/image direct-IP pairs for the same line, applies them atomically, clears idle connections when switching, retries a failed read once on the next line (writes are not retried), and orders image hosts by shared health.
+- JM and Pixiv last-good routes persist across processes; Pixiv's bundled WebView automatically mirrors the current healthy node into `HIBIAPI_BASE`. The routing center keeps showing the current automatic line/last successful node and still supports manual priority.
+
+**Local data, notices and offline copy**
+
+- Local JSON backup/restore (系统文件选择器) covers local favorites, watch history, saved searches, reader preferences/progress/per-work mode, Pixiv content filters, theme accent and cache mode. Account sessions, route choices and downloaded image files are excluded; import shows a confirmation summary and replaces the included data.
+- First launch now shows a seven-section 《使用须知》 (18+ notice, unofficial sources, account/platform risk, human–AI collaboration, data/backup/third-party services, usage/install limits, responsibility). The checkbox must be accepted before entering; back exits; acceptance is versioned and can be reviewed from 关于与开源声明. Added `DISCLAIMER.md`, `COPYRIGHT.md`, `PRIVACY.md` and README notice links.
+- Home, search, detail, reader page loading, unified downloads and in-app update download now replace low-level connection errors with “当前网络不可用，请检查网络连接后重试。”. Home keeps its existing-content variant (“…已保留上次加载的内容。”), and search load-more uses the same keep variant. Bika login keeps its existing friendly offline message.
+
+**Verification**
+
+- Full JVM suites passed **335/335**: app **274/274** and `core:network` **61/61**, with zero failures/errors. New suites include `BikaChapterSkipTest` 3, `PixivRouteHealthTest` 2, `UnifiedConnectivityTest` 3, plus the existing `RouteHealthTest`/`BikaRoutePlannerTest` and reader/search/library tests.
+- Emulator verification included: auto-detection switching a paged juan to RTL; preset save/reset/apply/delete; tap-zone preview matching RTL; zoom overlay open/fit/close; E-ink toggle; search Chinese-only counts (Bika 10→3, JM 48→12, Pixiv unchanged); unified `loaded/total` counters; local backup export/import; first-run gate and about-page review; automatic next chapter (194/194 → chapter 2); skip-read (chapter 2 at 204/204, chapter 1 at 194/194 → chapter 3); download chapter pause 33/105 → resume 37/105 and queue priority (chapter 4 paused at 100/125, prioritized chapter 6 started 1/122 while chapter 5 waited); Pixiv WebView `HIBIAPI_BASE`; persisted last-good after process restart; and real iptables blocking of `hibi-nx.fly.dev` causing a refresh to switch Pixiv to `api.cocomi.eu.org`.
+- Offline airplane-mode verification: Home refresh showed the keep-content offline message, JM search showed the unified message instead of `Failed to connect…`, and detail showed `详情加载失败 / 当前网络不可用…`.
+- Clean release build on the NAS (`systemd` scope 8G/9G/1G, Gradle heap 4096m) completed in **2m27s** after the larger v0.15 codebase exceeded the previous 7G memory cap (the first attempt was OOM-killed at 12m36s, no compile failure). It is signed with the existing Sanyuanse release key; asset sizes/SHA-256 are recorded below.
+
+**Clean release artifacts** (release-key signed; certificate `c579329e…b561c8`)
+
+| Asset | ABI | Size | SHA-256 |
+|---|---|---:|---|
+| `sanyuanse-v0.15.0-beta.1-clean-arm64-v8a.apk` | arm64-v8a | 6,956,525 bytes | `6f6c9b3533f03def73e65fdad1804e183ed8b2a0d912dddb08e75ec9593814b3` |
+| `sanyuanse-v0.15.0-beta.1-clean-armeabi-v7a.apk` | armeabi-v7a | 6,956,529 bytes | `926f364c0d8b44499ac245daf6351822111e604a8a8f791c548349d8efc20a82` |
+| `sanyuanse-v0.15.0-beta.1-clean-x86_64.apk` | x86_64 | 6,956,519 bytes | `1d388a4d0aa7d43a617712dbf4c2d61b9308c50de6e271f1005399e2b12b5f68` |
+
+- All three APKs passed v2/v3 verification with `versionCode 90` / `versionName 1.11.28`; each contains only `assets/web/README.md` (0 JM/Pixiv web entries), and the DEX contains `v0.15.0-beta.1`.
+
 ## v0.14.2-beta.1 — 2027-01-02 (resume pending in-app update after permission restart)
 
 **Release status**

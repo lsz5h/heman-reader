@@ -77,11 +77,20 @@ internal fun UnifiedHomeScreen(
     viewModel: UnifiedHomeViewModel = hiltViewModel(),
 ) {
     val state = viewModel.state
+    val continueEntries = UnifiedRouting.watchHistory().take(6)
+    val bikaFavoriteKeys = UnifiedFavorites.favorites
+        .filter { it.source == UnifiedSource.BIKA }
+        .take(12)
+        .joinToString("|") { "${it.id}:${it.addedAt}" }
     LaunchedEffect(isBikaLoggedIn) { viewModel.ensureLoaded(isBikaLoggedIn) }
+    LaunchedEffect(bikaFavoriteKeys) { viewModel.loadFavoriteUpdates() }
 
     PullToRefreshBox(
         isRefreshing = state.refreshing,
-        onRefresh = viewModel::refresh,
+        onRefresh = {
+            viewModel.refresh()
+            viewModel.loadFavoriteUpdates()
+        },
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
@@ -93,6 +102,74 @@ internal fun UnifiedHomeScreen(
         ) {
             item("home-header") {
                 HomeHeader(onOpenSearch = onOpenSearch)
+            }
+
+            if (continueEntries.isNotEmpty()) {
+                item("home-continue-reading") {
+                    Column(modifier = Modifier.padding(top = 8.dp)) {
+                        HomeSectionHeader("继续阅读", "${continueEntries.size} 部最近看过")
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(continueEntries, key = { "continue-${it.workKey}" }) { entry ->
+                                HomeContinueCard(
+                                    entry = entry,
+                                    onClick = { onOpenResult(entry.toSearchItem()) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (bikaFavoriteKeys.isNotEmpty()) {
+                item("home-favorite-updates") {
+                    Column(modifier = Modifier.padding(top = 8.dp)) {
+                        HomeSectionHeader(
+                            title = "收藏更新",
+                            hint = when {
+                                state.favoriteUpdatesLoading -> "检查中…"
+                                state.favoriteUpdatesError != null -> "检查失败"
+                                else -> {
+                                    val updated = state.favoriteUpdates.count { it.newChapters > 0 }
+                                    if (updated > 0) "$updated 部有更新" else "Bika 追更"
+                                }
+                            },
+                            action = {
+                                TextButton(onClick = { viewModel.loadFavoriteUpdates() }) {
+                                    Text(
+                                        if (state.favoriteUpdatesLoading) "检查中…" else "检查更新",
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                }
+                            },
+                        )
+                        if (state.favoriteUpdates.isEmpty() && state.favoriteUpdatesLoading) {
+                            Text(
+                                "正在检查收藏的新章节…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                            )
+                        } else if (state.favoriteUpdates.isNotEmpty()) {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 20.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                items(
+                                    state.favoriteUpdates,
+                                    key = { "favorite-update-${it.favorite.workKey}" },
+                                ) { update ->
+                                    HomeUpdateCard(
+                                        update = update,
+                                        onClick = { onOpenResult(update.favorite.toSearchItem()) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             state.notice?.let { notice ->
@@ -313,7 +390,11 @@ private fun HomeHeader(onOpenSearch: () -> Unit) {
 }
 
 @Composable
-private fun HomeSectionHeader(title: String, hint: String) {
+private fun HomeSectionHeader(
+    title: String,
+    hint: String,
+    action: (@Composable () -> Unit)? = null,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -330,6 +411,10 @@ private fun HomeSectionHeader(title: String, hint: String) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (action != null) {
+            Spacer(Modifier.width(4.dp))
+            action()
+        }
     }
 }
 
@@ -510,5 +595,138 @@ private fun HomeSourceRow(
             fontWeight = FontWeight.Medium,
             color = accent,
         )
+    }
+}
+
+@Composable
+private fun HomeContinueCard(
+    entry: UnifiedHistoryEntry,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .width(136.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+            .padding(bottom = 4.dp),
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(0.72f)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            ) {
+                val cover = entry.coverUrl
+                if (!cover.isNullOrBlank()) {
+                    AsyncImage(
+                        model = cover,
+                        contentDescription = entry.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+            Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)) {
+                Text(
+                    entry.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    entry.progressText().ifBlank { entry.author.ifBlank { homeSourceLabel(entry.source) } },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeUpdateCard(
+    update: UnifiedFavoriteUpdate,
+    onClick: () -> Unit,
+) {
+    val entry = update.favorite
+    val date = update.updatedAt
+        ?.take(10)
+        ?.takeIf { it.isNotBlank() }
+        ?: "时间未知"
+    Surface(
+        modifier = Modifier
+            .width(136.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+            .padding(bottom = 4.dp),
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(0.72f)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            ) {
+                val cover = entry.coverUrl
+                if (!cover.isNullOrBlank()) {
+                    AsyncImage(
+                        model = cover,
+                        contentDescription = entry.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                if (update.newChapters > 0) {
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(6.dp),
+                        shape = RoundedCornerShape(4.dp),
+                        color = HomeBikaAccent,
+                    ) {
+                        Text(
+                            "新增 ${update.newChapters} 话",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+            Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)) {
+                Text(
+                    entry.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    when {
+                        update.error != null -> "检查失败"
+                        update.newChapters > 0 -> "新增 ${update.newChapters} 话 · 共 ${update.chapters} 话"
+                        update.chapters > 0 -> "共 ${update.chapters} 话 · 更新于 $date"
+                        else -> "更新于 $date"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }

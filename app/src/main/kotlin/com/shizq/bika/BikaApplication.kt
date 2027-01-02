@@ -13,6 +13,8 @@ import com.shizq.bika.core.download.Download
 import com.shizq.bika.core.logging.LoggingConfigurator
 import com.shizq.bika.sync.initializers.Sync
 import com.shizq.bika.ui.SearchKeywordPlanner
+import com.shizq.bika.ui.JmRouteHealth
+import com.shizq.bika.ui.PixivRouteHealth
 import com.shizq.bika.ui.UnifiedDownloads
 import com.shizq.bika.ui.UnifiedFavorites
 import com.shizq.bika.ui.UnifiedImageHttp
@@ -38,6 +40,8 @@ class BikaApplication : Application(), SingletonImageLoader.Factory {
         initializeLogging()
         SearchKeywordPlanner.init(this)
         UnifiedRouting.init(this)
+        JmRouteHealth.restoreLastSuccess(UnifiedRouting.jmLastGoodHost)
+        PixivRouteHealth.restoreLastSuccess(UnifiedRouting.pixivLastGoodBase)
         UnifiedImageHttp.init(this)
         UnifiedFavorites.init(this)
         UnifiedDownloads.init(this)

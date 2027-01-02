@@ -298,16 +298,37 @@ fun NativeDetailScreen(
             onBack = viewModel::closeReader,
             showSpinner = false,
         )
-        is NativeReaderState.Manga -> UnifiedMangaReader(
-            title = reader.title,
-            pages = reader.pages,
-            progressKey = reader.progressKey,
-            sourceLabelOverride = detailSourceLabel(item.source),
-            onBack = viewModel::closeReader,
-            onReloadPages = reader.jmAlbumId?.let { albumId ->
-                { viewModel.reloadJmPages(albumId) }
-            },
-        )
+        is NativeReaderState.Manga -> {
+            val jmAlbumId = reader.jmAlbumId
+            val bikaComicId = reader.bikaComicId
+            val bikaChapterOrder = reader.bikaChapterOrder
+            UnifiedMangaReader(
+                title = reader.title,
+                pages = reader.pages,
+                progressKey = reader.progressKey,
+                sourceLabelOverride = detailSourceLabel(item.source),
+                onBack = viewModel::closeReader,
+                onReloadPages = when {
+                    jmAlbumId != null -> {
+                        { viewModel.reloadJmPages(jmAlbumId) }
+                    }
+                    bikaComicId != null && bikaChapterOrder != null -> {
+                        { viewModel.reloadBikaPages(bikaComicId, bikaChapterOrder) }
+                    }
+                    else -> null
+                },
+                onDownloadChapter = if (bikaComicId != null && bikaChapterOrder != null) {
+                    { startDownload(bikaChapterOrder) }
+                } else {
+                    null
+                },
+                onNextChapter = if (bikaComicId != null && bikaChapterOrder != null) {
+                    { skipRead -> viewModel.openNextBikaChapter(skipRead) }
+                } else {
+                    null
+                },
+            )
+        }
         is NativeReaderState.Illustration -> PixivNativeReader(
             title = reader.title,
             urls = reader.urls,

@@ -89,6 +89,24 @@ class UnifiedLocalLibraryTest {
     }
 
     @Test
+    fun favoriteUpdateSnapshotRoundTripKeepsLastSeenChapters() {
+        val favorite = UnifiedFavoriteEntry(
+            source = UnifiedSource.BIKA,
+            id = "comic-update",
+            title = "追更作品",
+            author = "作者",
+            addedAt = 300L,
+            lastKnownEpisodes = 12,
+            lastKnownUpdatedAt = "2027-01-02T05:00:00Z",
+        )
+
+        val decoded = decodeFavorites(encodeFavorites(listOf(favorite))).single()
+
+        assertEquals(12, decoded.lastKnownEpisodes)
+        assertEquals("2027-01-02T05:00:00Z", decoded.lastKnownUpdatedAt)
+    }
+
+    @Test
     fun downloadKeySeparatesChaptersAndIsStableForTheSameItem() {
         val first = downloadKey(UnifiedSource.BIKA, "comic-1", 1)
         val second = downloadKey(UnifiedSource.BIKA, "comic-1", 2)

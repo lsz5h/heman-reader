@@ -1,5 +1,6 @@
 package com.shizq.bika.core.network.plugin
 
+import com.shizq.bika.core.network.route.RouteHealth
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
 /**
@@ -20,24 +21,38 @@ object BikaImageHosts {
         "https://storage-b.picacomic.com",
     )
 
-    val managedHosts: Set<String> by lazy(LazyThreadSafetyMode.NONE) {
-        imageDomains.map { it.toHttpUrl().host }.toSet()
+    private val managedHostList: List<String> by lazy(LazyThreadSafetyMode.NONE) {
+        imageDomains.map { it.toHttpUrl().host }
     }
+
+    val managedHosts: Set<String> by lazy(LazyThreadSafetyMode.NONE) { managedHostList.toSet() }
+
+    private val health = RouteHealth()
 
     @Volatile
     private var bestFallbackHost: String? = null
 
     fun bestHost(): String? = bestFallbackHost
 
-    fun remember(host: String) {
-        if (host in managedHosts) bestFallbackHost = host
+    /** Hosts ordered by health, last success and EMA instead of table order. */
+    fun orderedManagedHosts(): List<String> = health.ordered(managedHostList)
+
+    fun remember(host: String, elapsedMs: Long = 1L) {
+        if (host in managedHosts) {
+            bestFallbackHost = host
+            health.recordSuccess(host, elapsedMs)
+        }
     }
 
     fun forget(host: String) {
-        if (bestFallbackHost == host) bestFallbackHost = null
+        if (host in managedHosts) {
+            health.recordFailure(host)
+            if (bestFallbackHost == host) bestFallbackHost = null
+        }
     }
 
     fun clear() {
         bestFallbackHost = null
+        health.clear()
     }
 }
