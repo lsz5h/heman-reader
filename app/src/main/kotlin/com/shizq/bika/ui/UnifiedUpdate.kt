@@ -51,7 +51,7 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /** User-visible Sanyuanse version; the upstream versionName stays 1.11.28 for package compatibility. */
-const val SANYUANSE_VERSION = "v0.14.1-beta.1"
+const val SANYUANSE_VERSION = "v0.14.2-beta.1"
 
 const val SANYUANSE_GITHUB_RELEASES_URL = "https://github.com/lsz5h/sanyuanse/releases"
 
@@ -507,10 +507,10 @@ fun UnifiedUpdateCard(viewModel: UnifiedUpdateViewModel = hiltViewModel()) {
 }
 
 private val CURRENT_RELEASE_HIGHLIGHTS = listOf(
-    "应用内更新支持下载进度、SHA-256 校验与调起系统安装器",
-    "搜索支持作品代号：纯数字同查 JM/Pixiv，Bika 用 24 位十六进制",
-    "支持 jm:/pixiv:/bika: 前缀和常见作品链接直达",
-    "设置 → 应用与关于新增反馈与支持入口和诊断信息复制",
+    "应用内更新：进度条、SHA-256 校验与自动调起系统安装器",
+    "修复首次开启“安装未知应用”重启后下载状态丢失，自动继续安装",
+    "作品代号搜索：纯数字同查 JM/Pixiv，Bika 用 24 位十六进制；支持前缀和链接",
+    "设置 → 应用与关于：反馈与支持入口、复制诊断信息",
 )
 
 private fun formatUpdateBytes(bytes: Long): String {

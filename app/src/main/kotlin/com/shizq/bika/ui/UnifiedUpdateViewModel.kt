@@ -1,15 +1,10 @@
 package com.shizq.bika.ui
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
 import android.os.SystemClock
-import android.provider.Settings
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -66,6 +61,23 @@ class UnifiedUpdateViewModel @Inject constructor(
             .build()
     }
 
+    init {
+        UnifiedUpdatePending.read(context)?.let { pending ->
+            if (pending.file.exists()) {
+                val total = pending.totalBytes.takeIf { it > 0L } ?: pending.file.length()
+                state = UnifiedUpdateDownloadState(
+                    releaseTag = pending.tag,
+                    progress = 1f,
+                    downloadedBytes = pending.file.length(),
+                    totalBytes = total,
+                    downloadedFile = pending.file.absolutePath,
+                    waitingForPermission = pending.awaitingPermission && pending.autoInstall,
+                    installStarted = !pending.autoInstall && !pending.awaitingPermission,
+                )
+            }
+        }
+    }
+
     fun startDownload(checked: UnifiedUpdateCheck) {
         if (state.downloading) return
         val latest = checked.latest
@@ -91,11 +103,19 @@ class UnifiedUpdateViewModel @Inject constructor(
             try {
                 val file = withContext(Dispatchers.IO) { download(asset, latest.tag) }
                 ensureActive()
+                val total = if (asset.size > 0) asset.size else file.length()
+                UnifiedUpdatePending.recordDownloaded(
+                    context = context,
+                    tag = latest.tag,
+                    file = file,
+                    totalBytes = total,
+                    awaitingPermission = !UnifiedUpdatePending.canRequestInstall(context),
+                )
                 state = state.copy(
                     downloading = false,
                     progress = 1f,
                     downloadedBytes = file.length(),
-                    totalBytes = if (asset.size > 0) asset.size else file.length(),
+                    totalBytes = total,
                     downloadedFile = file.absolutePath,
                     error = null,
                 )
@@ -118,61 +138,38 @@ class UnifiedUpdateViewModel @Inject constructor(
         val path = state.downloadedFile ?: return
         val file = File(path)
         if (!file.exists()) {
+            UnifiedUpdatePending.clear(context)
             state = state.copy(downloadedFile = null, error = "安装包已不存在，请重新下载。")
             return
         }
         state = state.copy(error = null)
-        if (!canRequestInstall()) {
+        if (!UnifiedUpdatePending.canRequestInstall(context)) {
+            UnifiedUpdatePending.markAwaitingPermission(context, true)
             state = state.copy(waitingForPermission = true, installStarted = false)
-            openUnknownSourcesSettings()
+            if (!UnifiedUpdatePending.openUnknownSourcesSettings(context)) {
+                state = state.copy(error = "无法打开“安装未知应用”设置，请手动前往系统设置。")
+            }
             return
         }
-        launchInstaller(file)
-    }
-
-    /** Called when the Activity resumes, e.g. on returning from the permission page. */
-    fun onHostResumed() {
-        if (state.waitingForPermission && state.downloadedFile != null && canRequestInstall()) {
-            state = state.copy(waitingForPermission = false)
-            installDownloaded()
-        }
-    }
-
-    private fun canRequestInstall(): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
-            context.packageManager.canRequestPackageInstalls()
-
-    private fun openUnknownSourcesSettings() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val intent = Intent(
-            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-            Uri.parse("package:${context.packageName}"),
-        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { context.startActivity(intent) }.onFailure { error ->
-            state = state.copy(
-                error = "无法打开“安装未知应用”设置：${error.message?.take(100) ?: "请手动前往系统设置"}",
-            )
-        }
-    }
-
-    private fun launchInstaller(file: File) {
-        try {
-            val uri = FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                file,
-            )
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
+        UnifiedUpdatePending.markAwaitingPermission(context, false)
+        if (UnifiedUpdatePending.launchInstaller(context, file)) {
+            UnifiedUpdatePending.markAutoInstallHandled(context)
             state = state.copy(waitingForPermission = false, installStarted = true, error = null)
-        } catch (e: Exception) {
+        } else {
             state = state.copy(
                 installStarted = false,
-                error = "无法调起系统安装器：${e.message?.takeIf { it.isNotBlank() }?.take(120) ?: "请重试"}",
+                error = "无法调起系统安装器，请重试。",
+            )
+        }
+    }
+
+    /** Sync the card with the persisted pending-install record after a resume. */
+    fun onHostResumed() {
+        val pending = UnifiedUpdatePending.read(context) ?: return
+        if (state.downloadedFile == pending.file.absolutePath) {
+            state = state.copy(
+                waitingForPermission = pending.awaitingPermission && pending.autoInstall,
+                installStarted = !pending.autoInstall && !pending.awaitingPermission,
             )
         }
     }

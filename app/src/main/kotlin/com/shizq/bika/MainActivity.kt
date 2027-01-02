@@ -43,6 +43,7 @@ import com.shizq.bika.ui.UnifiedRouting
 import com.shizq.bika.ui.UnifiedRoot
 import com.shizq.bika.ui.UnifiedCachePolicy
 import com.shizq.bika.ui.UnifiedUpdateMonitor
+import com.shizq.bika.ui.UnifiedUpdatePending
 import com.shizq.bika.ui.rememberAppState
 import com.shizq.bika.util.isSystemInDarkTheme
 import dagger.Lazy
@@ -217,6 +218,9 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         lazyStats.get().isTrackingEnabled = true
+        // The unknown-apps permission toggle can kill/restart this process;
+        // resume a verified pending update once the permission is available.
+        UnifiedUpdatePending.resumePendingInstallIfAllowed(applicationContext)
     }
 
     override fun onStart() {
